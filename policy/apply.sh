@@ -9,6 +9,7 @@
 # step because it needs `sbx policy reset`; see policy/README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
+command -v jq >/dev/null || { echo "apply.sh needs jq" >&2; exit 2; }
 
 dry=0 browser=false local_kits=false templates=()
 for arg in "$@"; do
@@ -47,15 +48,32 @@ setting() {
   fi
 }
 
+# Like setting, for a JSON value: compares independent of formatting.
+json_setting() {
+  local key=$1 want=$2 cur
+  cur=$(sbx settings get "$key")
+  if [[ $(jq -cS . <<<"$cur" 2>/dev/null) == "$(jq -cS . <<<"$want")" ]]; then
+    echo "ok      $key = $want"
+  else
+    echo "change  $key: ${cur:-<unset>} -> $want"
+    run sbx settings set "$key" "$want"
+    (( dry )) || changed_settings=1
+  fi
+}
+
 echo "== settings"
 # Sandboxes must not sign with the host's SSH keys. Use
 # `sbx secret set github` for git over HTTPS instead.
 setting ssh.agentForwardingEnabled false
 # Don't mount the host's shared agent skills store into sandboxes.
 setting skills.defaultMode off
-# Kits run their install steps as root: only signed kits from allowed
-# remote sources (Docker's own agent kits stay exempt and pinned).
-setting kit.requireSignature true
+# Kits run their install steps as root, and since v0.54 the agents
+# themselves are kits (docker.io/sbx/claude, ...). sbx can't verify the
+# legacy cosign signatures Docker puts on them, so requiring a signature
+# blocks every agent. Instead, only accept remote kits from Docker's own
+# namespaces (default: all of docker.io and dhi.io). See policy/README.md.
+setting kit.requireSignature false
+json_setting kit.allowedSources '["docker.io/sbx/","dhi.io/"]'
 setting kit.allowLocalKits "$local_kits"
 # Keep host clipboard and Claude remote control out of reach, and never
 # upload diagnostics bundles automatically.
