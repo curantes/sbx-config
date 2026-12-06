@@ -5,7 +5,8 @@
 
 The script is idempotent: it compares each setting and host with the
 current state, changes only what differs, and ends with the next steps
-(daemon restart, recreating sandboxes). Written for sbx v0.50.
+(daemon restart, recreating sandboxes). Written for sbx v0.54; needs
+`jq`.
 
 ## Threat model
 
@@ -23,7 +24,7 @@ What still crosses the microVM boundary, and how this setup limits it:
 | Network egress | Exfiltration and downloads; `balanced` allows ~200 hosts incl. `**.amazonaws.com`, `**.googleapis.com` | [`deny-all` + allowlists](#network-policy) | Medium: add hosts as `sbx policy log` shows them |
 | Host browser | Opens any URL in your logged-in browser | `browser.enabled=false` | One toggle per `/login` |
 | Host SSH agent | Signs as you wherever your keys work | `ssh.agentForwardingEnabled=false` | Push from the host instead |
-| Shared skills store, kits | Instructions or root install steps shared across sandboxes | `skills.defaultMode=off`, signed remote kits only | None |
+| Shared skills store, kits | Instructions or root install steps shared across sandboxes | `skills.defaultMode=off`, [kits from Docker's namespaces only](#kit-sources) | None |
 | Local MCP servers | Run on the host with your permissions | Register none (`sbx mcp ls`) | None |
 | A `/login` token (Pro/Max) | Stored inside the sandbox, so code there can read it | `deny-all` limits where it can go; recreate sandboxes regularly | Re-login per sandbox |
 
@@ -38,13 +39,45 @@ recreate long-lived ones regularly.
 | `ssh.agentForwardingEnabled` | `false` | `true` | Code in a sandbox could otherwise sign with your host SSH keys. Needs `sbx daemon restart`. |
 | `browser.enabled` | `false` | `true` | Code in a sandbox could otherwise open URLs in your host browser. `--browser` keeps it on; see [Pro/Max login](#promax-login). |
 | `skills.defaultMode` | `off` | `readonly` | Don't mount the host's shared agent skills store. Pass `--skills readonly` to a sandbox that needs it. |
-| `kit.requireSignature` | `true` | `false` | Kits run install steps as root; require a trusted signature. Docker's pinned agent kits stay exempt (`kit.allowExtractedAgents`). |
+| `kit.allowedSources` | `["docker.io/sbx/","dhi.io/"]` | `["docker.io/","dhi.io/"]` | Kits run install steps as root; accept them only from Docker's own namespaces, not from any Docker Hub repository. See [Kit sources](#kit-sources). |
+| `kit.requireSignature` | `false` | `false` | sbx v0.54 can't verify the signatures on Docker's agent kits, so `true` blocks every agent. See [Kit sources](#kit-sources). |
 | `kit.allowLocalKits` | `false` | `true` | Only kits from allowed remote sources. `--allow-local-kits` keeps local kits while you develop one. |
 | `clipboard.imagePaste` | `false` | `false` | Sandboxes can't read the host clipboard. |
 | `claude.remoteControl` | `false` | `false` | No separate session token for Claude Code's `/remote-control`. |
 | `diagnostics.autoUpload` | `no` | unset | Never upload diagnostics bundles automatically. |
 
 Settings apply to sandboxes created afterwards; recreate existing ones.
+
+## Kit sources
+
+Since sbx v0.54, `sbx run claude` no longer uses a built-in agent: it
+installs the kit `docker.io/sbx/claude`, as root, like any other kit.
+With `kit.requireSignature=true` that fails:
+
+    kit.requireSignature=true and no trusted signature was found ...
+    oci://docker.io/sbx/claude:latest is not signed
+
+The kit is signed, with Docker's [Hardened Images
+key](https://registry.scout.docker.com/keyring/dhi/latest.pub), but in
+the legacy cosign format; sbx v0.54 only reads Sigstore bundles, so no
+`kit.trustedSigners` entry helps (`sbx kit verify --key` says the same).
+Some agent kits, like `docker.io/sbx/codex`, aren't signed at all
+(checked 2026-12-06).
+
+So the baseline turns the signature requirement off and narrows
+`kit.allowedSources` instead: by default sbx installs kits from any
+repository on Docker Hub, which anyone can push to; the baseline accepts
+only Docker's `sbx` namespace and its Hardened Images registry. Trust
+then rests on Docker's registry accounts rather than a signature that
+sbx checks. To use a kit from elsewhere, add its prefix to the list
+(and to `apply.sh`, or the next run reverts it):
+
+    sbx settings set kit.allowedSources '["docker.io/sbx/","dhi.io/","ghcr.io/myorg/"]'
+
+Turn `kit.requireSignature` back on once Docker's agent kits verify:
+
+    sbx kit verify --certificate-identity-regexp '^.*@docker\.com$' \
+      --certificate-oidc-issuer https://accounts.google.com docker.io/sbx/claude:latest
 
 ## Work in clone mode
 
