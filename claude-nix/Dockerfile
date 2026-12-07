@@ -62,7 +62,7 @@ COPY --chown=agent:agent direnv.toml /home/agent/.config/direnv/direnv.toml
 # user registry pin would be ignored when locking flake inputs. Renovate
 # bumps it weekly to the head of nixpkgs-unstable (the channel revision).
 # renovate: datasource=git-refs depName=nixpkgs packageName=https://github.com/NixOS/nixpkgs branch=nixpkgs-unstable
-ARG NIXPKGS_REV=d9479961b0aad699cf4ab2f6b5b4d8751dabeaea
+ARG NIXPKGS_REV=0239e8531fa85b5e6c75eb4bac462c20a9aae230
 USER root
 RUN printf '%s\n' \
       '{"version":2,"flakes":[{"from":{"type":"indirect","id":"nixpkgs"},' \
