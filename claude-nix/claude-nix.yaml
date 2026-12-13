@@ -1,0 +1,49 @@
+# syntax=docker/sandbox-kit:3
+#
+# claude-nix as a v3 mixin for Docker's Claude Code workload: the
+# template's Nix, direnv, check gate and skill packs, added with
+#
+#   sbx run --name NAME --kit ~/git/sbx-config/claude-nix claude DIR
+#
+# Its files come from claude-nix.dockerfile. Prototype: see README.md
+# ("Mixin") for how to try it and what it can't do yet.
+schemaVersion: "3"
+kind: mixin
+displayName: Claude Code with Nix
+description: >-
+  Single-user Nix with flakes, direnv and nix-direnv, so a project's
+  `use flake` dev shell is on PATH for every command Claude runs; plus
+  the check gate and skill packs from curantes/nix-config.
+sourceUrl: https://github.com/curantes/sbx-config
+licenses: [Apache-2.0]
+version: "0.1.0"
+
+capabilities:
+  # Same hosts as policy/allow/claude-nix.txt, which the template needs
+  # in the global policy instead.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          # Nix binary cache and fetchurl mirror
+          - cache.nixos.org:443
+          - tarballs.nixos.org:443
+          # nixpkgs and other flake inputs from GitHub
+          - github.com:443
+          - api.github.com:443
+          - codeload.github.com:443
+          - objects.githubusercontent.com:443
+
+  # The workload owns /etc/sandbox-persistent.sh (its BASH_ENV and
+  # CLAUDE_ENV_FILE), so the overlay can't ship it: append to it here.
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - description: Load Nix and the project's dev shell in every shell
+          user: agent
+          command: |
+            set -e
+            add() { grep -qxF "$2" "$1" 2>/dev/null || printf '%s\n' "$2" >> "$1"; }
+            add /etc/sandbox-persistent.sh '. /usr/local/share/claude-nix/nix-env.sh'
+            add /etc/sandbox-persistent.sh '. /usr/local/share/claude-nix/env.sh'
+            add /home/agent/.bashrc 'command -v direnv >/dev/null && eval "$(direnv hook bash)"'

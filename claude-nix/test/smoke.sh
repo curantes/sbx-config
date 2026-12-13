@@ -44,9 +44,11 @@ just --version
 )
 
 # Skill packs: whole-folder links into the store, plugins with no hooks,
-# MCP or LSP servers.
+# MCP or LSP servers. Only the links are ours: in a logged-in sandbox
+# Claude Code adds its own folders there (synced).
 packs=0
 for pack in "$HOME"/.claude/skills/*; do
+  [[ -L $pack ]] || continue
   real=$(readlink -f "$pack")
   [[ $real == /nix/store/* && ${real##*/} == "${pack##*/}" ]]
   test -f "$real/.claude-plugin/plugin.json"

@@ -162,6 +162,20 @@ claude_call() {
 	[[ -z $(calls create) && -z $(calls exec) ]]
 }
 
+@test "SBX_CLAUDE_KIT creates the sandbox with that kit directory, as an absolute path" {
+	mkdir "$BATS_TEST_TMPDIR/kit"
+	SBX_CLAUDE_KIT=../kit run "$script"
+	[[ $status -eq 0 ]]
+	kit=$(cd "$BATS_TEST_TMPDIR/kit" && pwd -P)
+	[[ $(calls run) == "run --name claude-my-repo --kit $kit --clone claude $repo" ]]
+}
+
+@test "SBX_CLAUDE_KIT passes a kit reference through" {
+	SBX_CLAUDE_KIT=ghcr.io/example/kit:1.0.0 run "$script" -p hi
+	[[ $status -eq 0 ]]
+	[[ $(calls create) == "create --name claude-my-repo --kit ghcr.io/example/kit:1.0.0 --clone claude $repo" ]]
+}
+
 @test "without -p an existing sandbox is resumed" {
 	FAKE_LS="[{\"name\": \"other\", \"workspaces\": [\"$repo\"]}]" run "$script"
 	[[ $status -eq 0 ]]

@@ -51,6 +51,13 @@
       "schedule": ["before 4am on monday"]
     },
     {
+      // The mixin prototype isn't built in CI yet, so nothing would test
+      // an update to its pins before automerge: they stay put until the
+      // mixin gets its own CI job
+      "matchFileNames": ["claude-nix/claude-nix.dockerfile"],
+      "enabled": false
+    },
+    {
       "matchManagers": ["github-actions"],
       "groupName": "github-actions-dependencies",
       "schedule": ["before 4am on monday"]

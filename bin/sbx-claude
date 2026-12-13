@@ -6,7 +6,10 @@
 # DIR defaults to the current directory; its Git repository root is the
 # workspace. If a sandbox for that workspace exists, it is resumed;
 # otherwise one is created from $SBX_CLAUDE_TEMPLATE (default:
-# localhost/claude-nix:latest) in clone mode, named claude-<repo>.
+# localhost/claude-nix:latest) in clone mode, named claude-<repo>. With
+# $SBX_CLAUDE_KIT set, it is created from Docker's claude kit plus that
+# v3 mixin (a kit directory or reference) instead, e.g. the claude-nix
+# mixin prototype: SBX_CLAUDE_KIT=~/git/sbx-config/claude-nix.
 # --direct mounts the workspace read-write instead of cloning it (see
 # policy/README.md).
 #
@@ -23,6 +26,7 @@
 set -euo pipefail
 
 template=${SBX_CLAUDE_TEMPLATE:-localhost/claude-nix:latest}
+kit=${SBX_CLAUDE_KIT:-}
 direct=0 dry=0 dir=. extra=() headless=0 prompt=
 while (( $# )); do
   case $1 in
@@ -82,7 +86,13 @@ fi
 
 if [[ -z $name ]]; then
   name=claude-$(basename "$dir" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.\n-' '-')
-  args=(--name "$name" --pull never --template "$template")
+  if [[ -n $kit ]]; then
+    # sbx reads a kit directory relative to its own working directory.
+    [[ -d $kit ]] && kit=$(cd "$kit" && pwd -P)
+    args=(--name "$name" --kit "$kit")
+  else
+    args=(--name "$name" --pull never --template "$template")
+  fi
   mode=direct
   if (( !direct )); then args+=(--clone); mode=clone; fi
   echo "sbx-claude: creating sandbox $name ($mode mode)" >&2
@@ -118,10 +128,10 @@ step sbx exec -i -w "$dir" "$name" \
 echo "sbx-claude: Claude exited with status $status; fetch its commits with: git fetch sandbox-$name" >&2
 
 # The check gate keeps a state folder named after each session it
-# watches: a template that has the gate (claude-nix) but whose hooks
-# didn't load must not pass as checked. 0: it ran; 1: it didn't; 2: no
-# gate in this template; 3: nothing for it to watch (not a Git
-# repository, or claude.checkGate=false). Paths as in claude-nix's
+# watches: a sandbox that has the gate (claude-nix template or mixin)
+# but whose hooks didn't load must not pass as checked. 0: it ran; 1: it
+# didn't; 2: no gate in this sandbox; 3: nothing for it to watch (not a
+# Git repository, or claude.checkGate=false). Paths as in claude-nix's
 # managed-settings.json.
 (( dry )) && exit "$status"
 gate=0
