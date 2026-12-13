@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
 # Start or resume the Claude sandbox for a repository.
 #
-#   sbx-claude [--direct] [--dry-run] [DIR] [-- SBX_RUN_ARGS...]
+#   sbx-claude [--direct] [--dry-run] [-p PROMPT] [DIR] [-- SBX_RUN_ARGS...]
 #
 # DIR defaults to the current directory; its Git repository root is the
 # workspace. If a sandbox for that workspace exists, it is resumed;
 # otherwise one is created from $SBX_CLAUDE_TEMPLATE (default:
 # localhost/claude-nix:latest) in clone mode, named claude-<repo>.
 # --direct mounts the workspace read-write instead of cloning it (see
-# policy/README.md). Arguments after -- go to `sbx run` on creation,
+# policy/README.md).
+#
+# -p PROMPT runs Claude headless instead of attaching: `claude -p` with
+# permission prompts bypassed and the check gate active, returning
+# Claude's exit status when it's done (PROMPT - reads it from stdin).
+# A missing sandbox is created first, as above. If the sandbox has the
+# claude-nix check gate and a repository for it to watch, but it didn't
+# run in that session (its hooks weren't loaded), or that can't be
+# checked, it says so and exits 1 even when Claude succeeded.
+#
+# Arguments after -- go to `sbx run` (or `sbx create`) on creation,
 # e.g. -- --cpus 4 --memory 8g.
 set -euo pipefail
 
 template=${SBX_CLAUDE_TEMPLATE:-localhost/claude-nix:latest}
-direct=0 dry=0 dir=. extra=()
+direct=0 dry=0 dir=. extra=() headless=0 prompt=
 while (( $# )); do
   case $1 in
     --direct) direct=1 ;;
     --dry-run) dry=1 ;;
+    -p|--print)
+      (( $# >= 2 )) || { echo "sbx-claude: $1 needs a prompt" >&2; exit 2; }
+      headless=1 prompt=$2
+      shift ;;
     # Print the header comment (found by content, so it also works when
     # the script is wrapped, e.g. by writeShellApplication).
     -h|--help) sed -n '/^# Start or resume/,/^# e\.g\./s/^# \{0,1\}//p' "$0"; exit 0 ;;
@@ -31,6 +45,10 @@ done
 die() { echo "sbx-claude: $*" >&2; exit 1; }
 command -v sbx >/dev/null || die "sbx is not installed"
 command -v jq >/dev/null || die "jq is required"
+if (( headless )); then
+  [[ $prompt == - ]] && prompt=$(cat)
+  [[ -n $prompt ]] || die "the prompt is empty"
+fi
 
 dir=$(cd "$dir" 2>/dev/null && pwd -P) || die "no such directory: $dir"
 if root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null); then
@@ -43,28 +61,80 @@ elif (( !direct )); then
   die "$dir is not in a Git repository; clone mode needs one (git init), or use --direct"
 fi
 
+# step CMD...: run it, or with --dry-run only print it.
+step() {
+  if (( dry )); then printf 'would run:'; printf ' %q' "$@"; echo; return 0; fi
+  "$@"
+}
+# run CMD...: replace this script with it (or print it, with --dry-run).
 run() {
-  if (( dry )); then printf 'would run:'; printf ' %q' "$@"; echo; exit 0; fi
+  if (( dry )); then step "$@"; exit 0; fi
   exec "$@"
 }
 
-# Resume the sandbox that already uses this workspace, whatever its name.
+# The sandbox that already uses this workspace, whatever its name.
 name=$(sbx ls --json | jq -r --arg ws "$dir" \
   'map(select(.workspaces[0] == $ws)) | first | .name // empty')
-if [[ -n $name ]]; then
+if [[ -n $name ]] && (( !headless )); then
   echo "sbx-claude: resuming sandbox $name" >&2
   run sbx run --name "$name"
 fi
 
-name=claude-$(basename "$dir" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.\n-' '-')
-args=(--name "$name" --pull never --template "$template")
-mode=direct
-if (( !direct )); then args+=(--clone); mode=clone; fi
-echo "sbx-claude: creating sandbox $name ($mode mode)" >&2
-if [[ $(sbx settings get browser.enabled) == false ]]; then
-  echo "sbx-claude: for /login, run 'sbx settings set browser.enabled true' first, and set it back to false afterwards" >&2
+if [[ -z $name ]]; then
+  name=claude-$(basename "$dir" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.\n-' '-')
+  args=(--name "$name" --pull never --template "$template")
+  mode=direct
+  if (( !direct )); then args+=(--clone); mode=clone; fi
+  echo "sbx-claude: creating sandbox $name ($mode mode)" >&2
+  if (( !headless )) && [[ $(sbx settings get browser.enabled) == false ]]; then
+    echo "sbx-claude: for /login, run 'sbx settings set browser.enabled true' first, and set it back to false afterwards" >&2
+  fi
+  if (( !direct )); then
+    echo "sbx-claude: fetch its commits on the host with: git fetch sandbox-$name" >&2
+  fi
+  if (( headless )); then
+    echo "sbx-claude: a new sandbox has no Claude login: this needs an 'anthropic' sbx secret, or attach once with sbx-claude and /login" >&2
+  else
+    run sbx run "${args[@]}" "${extra[@]}" claude "$dir"
+  fi
+  step sbx create "${args[@]}" "${extra[@]}" claude "$dir"
+else
+  echo "sbx-claude: using sandbox $name" >&2
+  if (( direct || ${#extra[@]} )); then
+    echo "sbx-claude: --direct and arguments after -- only apply when creating a sandbox; ignored" >&2
+  fi
 fi
-if (( !direct )); then
-  echo "sbx-claude: fetch its commits on the host with: git fetch sandbox-$name" >&2
-fi
-run sbx run "${args[@]}" "${extra[@]}" claude "$dir"
+
+# Headless: the sandbox is the only boundary, as in an interactive
+# session (the agent kit starts Claude without permission prompts too).
+# The workspace is at the same path inside the sandbox; a stopped
+# sandbox is started first. The prompt goes after --, so one starting
+# with "-" isn't read as an option. Its stdin is an empty, closed one:
+# otherwise claude -p waits 3 s for piped input that never comes.
+status=0
+session=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')
+step sbx exec -i -w "$dir" "$name" \
+  claude -p --session-id "$session" --permission-mode bypassPermissions -- "$prompt" </dev/null || status=$?
+echo "sbx-claude: Claude exited with status $status; fetch its commits with: git fetch sandbox-$name" >&2
+
+# The check gate keeps a state folder named after each session it
+# watches: a template that has the gate (claude-nix) but whose hooks
+# didn't load must not pass as checked. 0: it ran; 1: it didn't; 2: no
+# gate in this template; 3: nothing for it to watch (not a Git
+# repository, or claude.checkGate=false). Paths as in claude-nix's
+# managed-settings.json.
+(( dry )) && exit "$status"
+gate=0
+# shellcheck disable=SC2016 # expanded inside the sandbox
+sbx exec -w "$dir" "$name" sh -c '
+  [ -x /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate ] || exit 2
+  git rev-parse --git-dir >/dev/null 2>&1 || exit 3
+  [ "$(git config --type=bool --get claude.checkGate || echo true)" = true ] || exit 3
+  [ -d "/home/agent/.local/state/claude-check-gate/$1" ]' sh "$session" || gate=$?
+case $gate in
+  0|2|3) ;;
+  1) echo "sbx-claude: the check gate didn't run in $name (its hooks aren't loaded): Claude's work wasn't held to the project's check" >&2 ;;
+  *) echo "sbx-claude: couldn't check whether the check gate ran in $name (sbx exec exited $gate)" >&2 ;;
+esac
+if (( gate == 1 || gate > 3 )) && (( status == 0 )); then status=1; fi
+exit "$status"

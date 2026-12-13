@@ -32,6 +32,14 @@ COPY sandbox-CLAUDE.md /usr/local/share/claude-nix/CLAUDE.md
 RUN install -d -m 0755 /etc/claude-code \
  && cat /usr/local/share/claude-nix/CLAUDE.md >> /etc/claude-code/CLAUDE.md
 
+# Managed settings: the check gate's hooks (built below). Not
+# ~/.claude/settings.json, which the agent kit writes when it creates a
+# sandbox, and not a managed-settings.d drop-in, which the kit's Claude
+# Code (2.1.306 on 2026-12-13) doesn't read. Stop if the base image
+# starts shipping a managed-settings.json, rather than replace it.
+RUN test ! -e /etc/claude-code/managed-settings.json
+COPY managed-settings.json /etc/claude-code/managed-settings.json
+
 # The base image points CLAUDE_ENV_FILE and BASH_ENV at this file, so
 # it runs before every Bash command Claude executes.
 RUN touch /etc/sandbox-persistent.sh \
@@ -71,10 +79,38 @@ RUN printf '%s\n' \
 USER agent
 RUN nix registry list \
  && nix registry list | grep -qxF "global flake:nixpkgs github:NixOS/nixpkgs/${NIXPKGS_REV}" \
- && nix profile add nixpkgs#direnv nixpkgs#nix-direnv \
+ && nix profile add nixpkgs#direnv nixpkgs#nix-direnv nixpkgs#just \
  && echo 'source $HOME/.nix-profile/share/nix-direnv/direnvrc' \
       > /home/agent/.config/direnv/direnvrc \
  && echo 'eval "$(direnv hook bash)"' >> /home/agent/.bashrc \
  && nix store gc \
  && nix --version | grep -qF " ${NIX_VERSION}" \
  && nix --version && direnv version
+
+# The check gate and skill packs from nix-config, the same ones the host
+# uses: claude-check-gate blocks Claude from finishing until the
+# project's check (`just check`, else `nix flake check`) passed on the
+# final tree; claude-skills is Markdown-only plugins whose build rejects
+# hooks, MCP servers and shell commands. The out-links are GC roots.
+# Each pack is linked as a whole folder: Claude Code refuses a plugin
+# whose files link outside it. ~/.claude/skills is left alone by sbx
+# with skills.defaultMode=off (policy/README.md). Renovate bumps the pin
+# weekly to the head of nix-config's main.
+# renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
+ARG NIX_CONFIG_REV=34d9d9d57980c7ff230c6bd6439ded23f7c7cca0
+# The gate's path is also in managed-settings.json, which runs it
+# without BASH_ENV: it needs no dev shell, and loading one (env.sh) on
+# every hook call could outlast the hook's timeout while it builds. just
+# is installed above because the gate accepts only `just check` in a
+# repository whose justfile has that recipe.
+RUN share=/home/agent/.local/share/claude-nix \
+ && nix build --out-link "$share/check-gate" \
+      "github:curantes/nix-config/${NIX_CONFIG_REV}#claude-check-gate" \
+ && nix build --out-link "$share/skills" \
+      "github:curantes/nix-config/${NIX_CONFIG_REV}#claude-skills" \
+ && install -d /home/agent/.claude/skills \
+ && for pack in "$share"/skills/*/; do \
+      pack=${pack%/} \
+      && ln -s "$(readlink -f "$pack")" "/home/agent/.claude/skills/${pack##*/}"; \
+    done \
+ && ls -l /home/agent/.claude/skills

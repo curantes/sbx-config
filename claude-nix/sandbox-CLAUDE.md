@@ -22,3 +22,11 @@ enabled), direnv and nix-direnv.
   clone; the user fetches your commits from the host. Work on a branch
   and commit when a task is done: uncommitted changes never reach the
   user, and removing the sandbox discards them. Don't push unless asked.
+- Before you finish a change, run the project's check from the repo
+  root as a standalone command: `just check` if the justfile has that
+  recipe, else `nix flake check`. A Stop hook blocks finishing until it
+  has run on the final working tree (Markdown/docs-only changes
+  excepted).
+- Before saying a change to more than one file is done, run the
+  built-in `/code-review` at `medium` on your own diff and fix what it
+  confirms (docs-only and one-line changes excepted).

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

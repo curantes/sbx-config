@@ -90,6 +90,17 @@ your checkout (see [Work in clone mode](../policy/README.md#work-in-clone-mode))
 
 and `sbx run --name <name>` for one that already uses the repository.
 
+For a task that needs no conversation, run it headless:
+
+    sbx-claude -p "make the tests pass on main"
+    echo "longer prompt" | sbx-claude -p -
+
+It creates the sandbox if needed, runs `claude -p` there without
+permission prompts (the check gate still applies), waits for it, exits
+with Claude's status, and prints the `git fetch` command for its work.
+If the gate didn't run in that session (its hooks weren't loaded), it
+says so and exits 1, so unchecked work can't pass as checked.
+
 Use `sbx-claude --direct` only when you need Claude's edits live in
 your working tree; then check `.git/hooks` and `.claude/` afterwards.
 
@@ -116,6 +127,19 @@ A sandbox keeps the image it was created from; after a rebuild,
   previous dev shell. `env.sh` detects that and prints a `claude-nix:`
   warning with the Nix error before the command's output, once per
   command, so a broken flake doesn't look like "command not found".
+- The check gate and skill packs come from
+  [nix-config](https://github.com/curantes/nix-config), pinned by
+  `NIX_CONFIG_REV` (bumped weekly by Renovate), the same ones the host
+  uses. The gate's hooks are in `/etc/claude-code/managed-settings.json`
+  (the agent kit's Claude Code doesn't read `managed-settings.d`, and
+  the kit writes `~/.claude/settings.json` itself): Claude can't
+  finish while changed files haven't passed the project's check (`just
+  check`, else `nix flake check`); Markdown-only changes are exempt, and
+  after three blocks on the same tree it only warns, so a headless run
+  can't loop forever. The packs (`/mattpocock-skills:…`,
+  `/superpowers:…`) are linked into `~/.claude/skills`, which sbx leaves
+  alone with `skills.defaultMode=off`. Both are guidance for Claude, not
+  a boundary: it has sudo in the sandbox.
 
 ## Security model
 

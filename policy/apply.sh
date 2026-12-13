@@ -48,8 +48,8 @@ setting() {
 }
 
 echo "== settings"
-# Sandboxes must not sign with the host's SSH keys. Use
-# `sbx secret set github` for git over HTTPS instead.
+# Sandboxes must not sign with the host's SSH keys (or hold GitHub
+# credentials, see below): fetch their commits and push from the host.
 setting ssh.agentForwardingEnabled false
 # Don't mount the host's shared agent skills store into sandboxes.
 setting skills.defaultMode off
@@ -66,6 +66,21 @@ setting diagnostics.autoUpload no
 # logged in. Turn it on only while running `/login` (Pro/Max) in a new
 # sandbox (see policy/README.md), or keep it on with --browser.
 setting browser.enabled "$browser"
+
+echo "== secrets"
+# No GitHub credentials in any sandbox: an agent that can push or open
+# pull requests as you can also reach every repository the token can.
+# Only reported: remove them yourself with `sbx secret rm`.
+if github=$(sbx secret ls --service github -q 2>&1); then
+  if [[ -n $github ]]; then
+    echo "warn    GitHub secrets stored; sandboxes using them can push as you:"
+    while read -r secret; do echo "          $secret"; done <<<"$github"
+  else
+    echo "ok      no GitHub secrets"
+  fi
+else
+  echo "note    couldn't list secrets: $github"
+fi
 
 echo "== network policy"
 if [[ -z $(sbx policy ls --source local -q 2>/dev/null) ]]; then

@@ -44,9 +44,10 @@
       "enabled": false
     },
     {
-      // nixpkgs-unstable moves several times a day, and the base image
-      // tag is rebuilt often: one PR each per week is plenty
-      "matchDepNames": ["nixpkgs", "docker.io/docker/sandbox-templates"],
+      // nixpkgs-unstable moves several times a day, the base image tag
+      // is rebuilt often, and nix-config's main (check gate, skill packs)
+      // moves with every merge: one PR each per week is plenty
+      "matchDepNames": ["nixpkgs", "nix-config", "docker.io/docker/sandbox-templates"],
       "schedule": ["before 4am on monday"]
     },
     {

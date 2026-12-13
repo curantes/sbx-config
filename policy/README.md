@@ -98,9 +98,11 @@ package managers (npm, PyPI, crates.io) need their registries added.
 
 ## Secrets
 
-In clone mode the sandbox needs no GitHub credentials: you fetch its
-commits and push from the host. If the agent must push branches or open
-pull requests itself, give that one sandbox a
+Sandboxes get no GitHub credentials: in clone mode you fetch their
+commits, review them, and push from the host. `apply.sh` lists any
+GitHub secret it finds (global or per sandbox) as a warning. If an
+agent really must push branches or open pull requests itself, give that
+one sandbox a
 [fine-grained token](https://github.com/settings/personal-access-tokens)
 limited to the repositories involved, with *Contents* and *Pull
 requests* read/write and no *Workflows* permission:
