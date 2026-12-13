@@ -32,6 +32,11 @@ COPY sandbox-CLAUDE.md /usr/local/share/claude-nix/CLAUDE.md
 RUN install -d -m 0755 /etc/claude-code \
  && cat /usr/local/share/claude-nix/CLAUDE.md >> /etc/claude-code/CLAUDE.md
 
+# Managed settings drop-in: the check gate's hooks (built below). A
+# drop-in rather than managed-settings.json, so it merges with whatever
+# the base image or the agent kit ships.
+COPY managed-settings.json /etc/claude-code/managed-settings.d/50-claude-nix.json
+
 # The base image points CLAUDE_ENV_FILE and BASH_ENV at this file, so
 # it runs before every Bash command Claude executes.
 RUN touch /etc/sandbox-persistent.sh \
@@ -78,3 +83,27 @@ RUN nix registry list \
  && nix store gc \
  && nix --version | grep -qF " ${NIX_VERSION}" \
  && nix --version && direnv version
+
+# The check gate and skill packs from nix-config, the same ones the host
+# uses: claude-check-gate blocks Claude from finishing until the
+# project's check (`just check`, else `nix flake check`) passed on the
+# final tree; claude-skills is Markdown-only plugins whose build rejects
+# hooks, MCP servers and shell commands. The out-links are GC roots.
+# Each pack is linked as a whole folder: Claude Code refuses a plugin
+# whose files link outside it. ~/.claude/skills is left alone by sbx
+# with skills.defaultMode=off (policy/README.md). Renovate bumps the pin
+# weekly to the head of nix-config's main.
+# renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
+ARG NIX_CONFIG_REV=34d9d9d57980c7ff230c6bd6439ded23f7c7cca0
+# The gate's path is also in managed-settings.json.
+RUN share=/home/agent/.local/share/claude-nix \
+ && nix build --out-link "$share/check-gate" \
+      "github:curantes/nix-config/${NIX_CONFIG_REV}#claude-check-gate" \
+ && nix build --out-link "$share/skills" \
+      "github:curantes/nix-config/${NIX_CONFIG_REV}#claude-skills" \
+ && install -d /home/agent/.claude/skills \
+ && for pack in "$share"/skills/*/; do \
+      pack=${pack%/} \
+      && ln -s "$(readlink -f "$pack")" "/home/agent/.claude/skills/${pack##*/}"; \
+    done \
+ && ls -l /home/agent/.claude/skills

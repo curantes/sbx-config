@@ -25,6 +25,7 @@ you're in, following the baseline:
     sbx-claude -- --cpus 4 --memory 8g   # extra `sbx run` flags on creation
     sbx-claude --direct              # mount read-write instead of cloning
     sbx-claude --dry-run             # print the sbx command instead
+    sbx-claude -p "fix the flaky test"   # headless: run, wait, print the fetch command
 
 The workspace is the Git repository root. If a sandbox already uses it,
 it's resumed whatever its name; otherwise a new one named
