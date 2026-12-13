@@ -33,6 +33,53 @@ podman, same arguments):
       -e BASH_ENV=/etc/sandbox-persistent.sh \
       localhost/claude-nix:latest /test/smoke.sh
 
+## Mixin (prototype)
+
+The same setup as a [v3 kit](https://docs.docker.com/ai/sandboxes/customize/author/)
+mixin on Docker's own Claude Code workload (`docker.io/sbx/claude`),
+which would replace the template: [`claude-nix.yaml`](claude-nix.yaml)
+is the descriptor (network policy, one install hook) and
+[`claude-nix.dockerfile`](claude-nix.dockerfile) builds the files it
+lays over the workload: `/nix`, the Nix profile, direnv config, check
+gate and skill packs in `~agent`, and `/etc/nix`, `/etc/claude-code` and
+[`nix-env.sh`](nix-env.sh) with `env.sh`. sbx builds it from this
+directory; it isn't published yet, so local kits must be allowed:
+
+    ../policy/apply.sh --allow-local-kits
+    cd ~/src/project                         # a repository with no sandbox yet
+    SBX_CLAUDE_KIT=~/git/sbx-config/claude-nix sbx-claude
+    sbx exec -i claude-project env BASH_ENV=/etc/sandbox-persistent.sh \
+      bash -s < ~/git/sbx-config/claude-nix/test/smoke.sh
+    sbx-claude -p "run nix --version and just --version"   # exits 1 if the gate didn't run
+
+sbx doesn't rebuild an existing sandbox: after changing the mixin,
+`sbx rm` it and create it again.
+
+Tested 2026-12-13 with sbx v0.55.0: `smoke.sh` passes in a sandbox from
+`claude` plus this mixin, and `sbx-claude -p` finds that the gate ran.
+sbx accepted the descriptor and the `user: agent` install hook, and the
+overlay kept its owners (`/nix` and the links in `~agent` belong to
+agent).
+
+### Gaps
+
+What the mixin can't do the template's way, found so far:
+
+- **Shell setup needs an install hook.** The workload ships
+  `/etc/sandbox-persistent.sh` (its `BASH_ENV` and `CLAUDE_ENV_FILE`),
+  and a mixin file at the same path would fail sandbox creation. The
+  hook appends `nix-env.sh` (Nix on `PATH`, which the template sets in
+  its image `ENV`) and `env.sh` to it, and direnv's hook to
+  `~/.bashrc`.
+- **Its network policy is untested** while `policy/allow/claude-nix.txt`
+  is in the global policy, which already allows the same hosts.
+- **`/etc/claude-code` must stay the mixin's.** The workload ships no
+  `CLAUDE.md` or `managed-settings.json` there today (checked
+  2026-12-13); if it starts to, the overlay collides and creation fails.
+  The template appends to the first and stops its build on the second.
+- **Pins aren't kept current yet.** Renovate skips
+  `claude-nix.dockerfile` until CI builds the mixin.
+
 ## Allow Nix network access (once)
 
 The hosts Nix needs inside the sandbox are listed in
