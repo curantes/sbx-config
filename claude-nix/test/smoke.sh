@@ -8,7 +8,7 @@ grep -q "claude-nix" /etc/claude-code/CLAUDE.md
 grep -q '/code-review' /etc/claude-code/CLAUDE.md
 
 # The check gate: every managed hook runs it, and it exists.
-settings=/etc/claude-code/managed-settings.d/50-claude-nix.json
+settings=/etc/claude-code/managed-settings.json
 gate=$(python3 - "$settings" <<'PY'
 import json, sys
 hooks = json.load(open(sys.argv[1]))["hooks"]
@@ -19,7 +19,8 @@ assert len(commands) == 1 and next(iter(commands)).endswith("/claude-check-gate"
 print(commands.pop())
 PY
 )
-test -x "$gate"
+test -x "${gate##* }"
+just --version
 
 # ... and it blocks finishing with an unchecked change. It runs in its
 # own repository, before the dev shell below exists.
@@ -30,9 +31,10 @@ test -x "$gate"
   echo '{ outputs = _: { }; }' > flake.nix
   git add flake.nix
   git -c user.name=smoke -c user.email=smoke@example.invalid commit -qm init
+  # As Claude Code runs it: the command line from the settings, in sh.
   hook() {
     printf '{"hook_event_name":"%s","session_id":"smoke","cwd":"%s"%s}' "$1" "$repo" "${2:-}" |
-      CLAUDE_PROJECT_DIR=$repo XDG_STATE_HOME=$state "$gate"
+      CLAUDE_PROJECT_DIR=$repo XDG_STATE_HOME=$state sh -c "$gate"
   }
   hook SessionStart ',"source":"startup"' >/dev/null
   test -z "$(hook Stop ',"stop_hook_active":false')"

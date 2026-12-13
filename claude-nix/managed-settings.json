@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
             "timeout": 60
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
             "timeout": 60
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
             "timeout": 60
           }
         ]
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
             "timeout": 60
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
+            "command": "env -u BASH_ENV /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate",
             "timeout": 60
           }
         ]

@@ -13,7 +13,10 @@
 # -p PROMPT runs Claude headless instead of attaching: `claude -p` with
 # permission prompts bypassed and the check gate active, returning
 # Claude's exit status when it's done (PROMPT - reads it from stdin).
-# A missing sandbox is created first, as above.
+# A missing sandbox is created first, as above. If the sandbox has the
+# claude-nix check gate and a repository for it to watch, but it didn't
+# run in that session (its hooks weren't loaded), or that can't be
+# checked, it says so and exits 1 even when Claude succeeded.
 #
 # Arguments after -- go to `sbx run` (or `sbx create`) on creation,
 # e.g. -- --cpus 4 --memory 8g.
@@ -109,7 +112,29 @@ fi
 # with "-" isn't read as an option. Its stdin is an empty, closed one:
 # otherwise claude -p waits 3 s for piped input that never comes.
 status=0
+session=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')
 step sbx exec -i -w "$dir" "$name" \
-  claude -p --permission-mode bypassPermissions -- "$prompt" </dev/null || status=$?
+  claude -p --session-id "$session" --permission-mode bypassPermissions -- "$prompt" </dev/null || status=$?
 echo "sbx-claude: Claude exited with status $status; fetch its commits with: git fetch sandbox-$name" >&2
+
+# The check gate keeps a state folder named after each session it
+# watches: a template that has the gate (claude-nix) but whose hooks
+# didn't load must not pass as checked. 0: it ran; 1: it didn't; 2: no
+# gate in this template; 3: nothing for it to watch (not a Git
+# repository, or claude.checkGate=false). Paths as in claude-nix's
+# managed-settings.json.
+(( dry )) && exit "$status"
+gate=0
+# shellcheck disable=SC2016 # expanded inside the sandbox
+sbx exec -w "$dir" "$name" sh -c '
+  [ -x /home/agent/.local/share/claude-nix/check-gate/bin/claude-check-gate ] || exit 2
+  git rev-parse --git-dir >/dev/null 2>&1 || exit 3
+  [ "$(git config --type=bool --get claude.checkGate || echo true)" = true ] || exit 3
+  [ -d "/home/agent/.local/state/claude-check-gate/$1" ]' sh "$session" || gate=$?
+case $gate in
+  0|2|3) ;;
+  1) echo "sbx-claude: the check gate didn't run in $name (its hooks aren't loaded): Claude's work wasn't held to the project's check" >&2 ;;
+  *) echo "sbx-claude: couldn't check whether the check gate ran in $name (sbx exec exited $gate)" >&2 ;;
+esac
+if (( gate == 1 || gate > 3 )) && (( status == 0 )); then status=1; fi
 exit "$status"
