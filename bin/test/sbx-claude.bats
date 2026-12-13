@@ -15,7 +15,10 @@ setup() {
 		case $1 in
 		ls) echo "${FAKE_LS:-[]}" ;;
 		settings) echo false ;;
-		exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
+		exec)
+			timeout 2 cat >"${SBX_LOG%/*}/exec-stdin" || true
+			exit "${FAKE_EXEC_STATUS:-0}"
+			;;
 		esac
 	EOF
 	chmod +x "$BATS_TEST_TMPDIR/bin/sbx"
@@ -34,7 +37,7 @@ calls() { grep "^$1 " "$SBX_LOG" || true; }
 	run "$script" -p 'fix the tests'
 	[[ $status -eq 0 ]]
 	[[ $(calls create) == "create --name claude-my-repo --pull never --template localhost/claude-nix:latest --clone claude $repo" ]]
-	[[ $(calls exec) == "exec -w $repo claude-my-repo claude -p --permission-mode bypassPermissions -- fix the tests" ]]
+	[[ $(calls exec) == "exec -i -w $repo claude-my-repo claude -p --permission-mode bypassPermissions -- fix the tests" ]]
 	[[ -z $(calls run) ]]
 	[[ $output == *"git fetch sandbox-claude-my-repo"* ]]
 	[[ $output == *"has no Claude login"* ]]
@@ -44,7 +47,7 @@ calls() { grep "^$1 " "$SBX_LOG" || true; }
 	FAKE_LS="[{\"name\": \"other\", \"workspaces\": [\"$repo\"]}]" run "$script" -p hi
 	[[ $status -eq 0 ]]
 	[[ -z $(calls create) ]]
-	[[ $(calls exec) == "exec -w $repo other claude -p --permission-mode bypassPermissions -- hi" ]]
+	[[ $(calls exec) == "exec -i -w $repo other claude -p --permission-mode bypassPermissions -- hi" ]]
 	[[ $output != *"has no Claude login"* ]]
 }
 
@@ -64,8 +67,14 @@ calls() { grep "^$1 " "$SBX_LOG" || true; }
 @test "-p - reads the prompt from stdin" {
 	run bash -c "printf 'line one\nline two' | '$script' -p -"
 	[[ $status -eq 0 ]]
-	grep -qxF 'exec -w '"$repo"' claude-my-repo claude -p --permission-mode bypassPermissions -- line one' "$SBX_LOG"
+	grep -qxF 'exec -i -w '"$repo"' claude-my-repo claude -p --permission-mode bypassPermissions -- line one' "$SBX_LOG"
 	grep -qx 'line two' "$SBX_LOG"
+}
+
+@test "-p gives claude an empty stdin" {
+	run bash -c "yes | '$script' -p hi"
+	[[ $status -eq 0 ]]
+	[[ $(<"$BATS_TEST_TMPDIR/exec-stdin") == "" ]]
 }
 
 @test "-p returns Claude's exit status" {
@@ -92,7 +101,7 @@ calls() { grep "^$1 " "$SBX_LOG" || true; }
 	run "$script" --dry-run -p hi
 	[[ $status -eq 0 ]]
 	[[ $output == *"would run: sbx create --name claude-my-repo"* ]]
-	[[ $output == *"would run: sbx exec -w $repo claude-my-repo claude -p --permission-mode bypassPermissions -- hi"* ]]
+	[[ $output == *"would run: sbx exec -i -w $repo claude-my-repo claude -p --permission-mode bypassPermissions -- hi"* ]]
 	[[ -z $(calls create) && -z $(calls exec) ]]
 }
 

@@ -106,9 +106,10 @@ fi
 # session (the agent kit starts Claude without permission prompts too).
 # The workspace is at the same path inside the sandbox; a stopped
 # sandbox is started first. The prompt goes after --, so one starting
-# with "-" isn't read as an option.
+# with "-" isn't read as an option. Its stdin is an empty, closed one:
+# otherwise claude -p waits 3 s for piped input that never comes.
 status=0
-step sbx exec -w "$dir" "$name" \
-  claude -p --permission-mode bypassPermissions -- "$prompt" || status=$?
+step sbx exec -i -w "$dir" "$name" \
+  claude -p --permission-mode bypassPermissions -- "$prompt" </dev/null || status=$?
 echo "sbx-claude: Claude exited with status $status; fetch its commits with: git fetch sandbox-$name" >&2
 exit "$status"
