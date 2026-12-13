@@ -71,9 +71,10 @@ setting skills.defaultMode off
 # themselves are kits (docker.io/sbx/claude, ...). sbx can't verify the
 # legacy cosign signatures Docker puts on them, so requiring a signature
 # blocks every agent. Instead, only accept remote kits from Docker's own
-# namespaces (default: all of docker.io and dhi.io). See policy/README.md.
+# namespaces (default: all of docker.io and dhi.io), plus the claude-nix
+# mixin this repository publishes. See policy/README.md.
 setting kit.requireSignature false
-json_setting kit.allowedSources '["docker.io/sbx/","dhi.io/"]'
+json_setting kit.allowedSources '["docker.io/sbx/","dhi.io/","ghcr.io/curantes/claude-nix"]'
 setting kit.allowLocalKits "$local_kits"
 # Keep host clipboard and Claude remote control out of reach, and never
 # upload diagnostics bundles automatically.

@@ -16,9 +16,7 @@
 # creation. Hooking into /etc/sandbox-persistent.sh, which the workload
 # owns, is left to the descriptor's install hook.
 #
-# The pins below match the template's Dockerfile. Renovate skips this
-# file until CI builds the mixin (.github/renovate.json5): copy bumps
-# over by hand meanwhile.
+# The pins below match the template's Dockerfile; Renovate bumps both.
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 
 # An agent user (uid 1000) with an empty home: whatever ends up in it
