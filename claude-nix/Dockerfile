@@ -97,7 +97,7 @@ RUN nix registry list \
 # with skills.defaultMode=off (policy/README.md). Renovate bumps the pin
 # weekly to the head of nix-config's main.
 # renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
-ARG NIX_CONFIG_REV=34d9d9d57980c7ff230c6bd6439ded23f7c7cca0
+ARG NIX_CONFIG_REV=954ed44be03917d93c3c69327bd884563cb869b7
 # The gate's path is also in managed-settings.json, which runs it
 # without BASH_ENV: it needs no dev shell, and loading one (env.sh) on
 # every hook call could outlast the hook's timeout while it builds. just
