@@ -2,8 +2,7 @@
 #
 # The claude-nix v3 mixin's files (descriptor: claude-nix.yaml). Built
 # on its own base, then copied onto scratch: sbx lays these files over
-# the workload's (docker.io/sbx/claude), owners included. Same contents
-# as the template's Dockerfile, but as an overlay:
+# the workload's (docker.io/sbx/claude), owners included:
 #
 #   /nix                          single-user store, owned by agent
 #   /home/agent/.nix-profile ...  Nix profile, direnv config, the check
@@ -14,10 +13,11 @@
 #
 # No file the workload already ships: a collision fails sandbox
 # creation. A directory in both must have the workload's owner (the
-# workload's /usr/local is the agent's, hence /opt, which is root's). Hooking into /etc/sandbox-persistent.sh, which the workload
-# owns, is left to the descriptor's install hook.
+# workload's /usr/local is the agent's, hence /opt, which is root's).
+# Hooking into /etc/sandbox-persistent.sh, which the workload owns, is
+# left to the descriptor's install hook.
 #
-# The pins below match the template's Dockerfile; Renovate bumps both.
+# Everything is pinned, and Renovate keeps the pins current.
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 
 # An agent user (uid 1000) with an empty home: whatever ends up in it
@@ -32,8 +32,12 @@ RUN apt-get update \
 
 COPY nix.conf /etc/nix/nix.conf
 
-# See the template's Dockerfile for why the pin replaces the global
-# registry. Renovate bumps it weekly to the head of nixpkgs-unstable.
+# nixpkgs revision that `nixpkgs` resolves to in the sandbox: for
+# direnv/nix-direnv, `nixpkgs#...`, and flake inputs `url = "nixpkgs"`
+# when a project has no flake.lock yet (existing locks are unaffected).
+# It replaces the global registry (see flake-registry in nix.conf); a
+# user registry pin would be ignored when locking flake inputs. Renovate
+# bumps it weekly to the head of nixpkgs-unstable (the channel revision).
 # renovate: datasource=git-refs depName=nixpkgs packageName=https://github.com/NixOS/nixpkgs branch=nixpkgs-unstable
 ARG NIXPKGS_REV=5845f98838c97f955775009bea141c8e442b692c
 RUN printf '%s\n' \
@@ -43,6 +47,7 @@ RUN printf '%s\n' \
 
 USER agent
 
+# Pinned Nix release, so a rebuild doesn't silently change Nix.
 # renovate: datasource=github-tags depName=NixOS/nix
 ARG NIX_VERSION=2.36.0
 ARG NIX_INSTALL_URL=https://releases.nixos.org/nix/nix-${NIX_VERSION}/install
@@ -50,6 +55,7 @@ RUN curl -fsSL "$NIX_INSTALL_URL" -o /tmp/install-nix \
  && sh /tmp/install-nix --no-daemon --no-channel-add --no-modify-profile \
  && rm /tmp/install-nix
 
+# For the steps below only: in the sandbox, nix-env.sh sets them.
 ENV PATH=/home/agent/.nix-profile/bin:$PATH \
     NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
@@ -60,8 +66,20 @@ RUN nix registry list | grep -qxF "global flake:nixpkgs github:NixOS/nixpkgs/${N
  && echo 'source $HOME/.nix-profile/share/nix-direnv/direnvrc' \
       > /home/agent/.config/direnv/direnvrc
 
-# The check gate and skill packs, as in the template (same paths, which
-# managed-settings.json and sbx-claude expect).
+# The check gate and skill packs from nix-config, the same ones the host
+# uses: claude-check-gate blocks Claude from finishing until the
+# project's check (`just check`, else `nix flake check`) passed on the
+# final tree; claude-skills is Markdown-only plugins whose build rejects
+# hooks, MCP servers and shell commands. The out-links are GC roots, at
+# the paths managed-settings.json and sbx-claude expect. Each pack is
+# linked as a whole folder: Claude Code refuses a plugin whose files
+# link outside it. ~/.claude/skills is left alone by sbx with
+# skills.defaultMode=off (policy/README.md). The gate runs without
+# BASH_ENV: it needs no dev shell, and loading one on every hook call
+# could outlast the hook's timeout while it builds. just is installed
+# above because the gate accepts only `just check` in a repository
+# whose justfile has that recipe. Renovate bumps the pin weekly to the
+# head of nix-config's main.
 # renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
 ARG NIX_CONFIG_REV=954ed44be03917d93c3c69327bd884563cb869b7
 RUN share=/home/agent/.local/share/claude-nix \

@@ -1,12 +1,12 @@
 # syntax=docker/sandbox-kit:3
 #
-# claude-nix as a v3 mixin for Docker's Claude Code workload: the
-# template's Nix, direnv, check gate and skill packs, added with
+# claude-nix, a v3 mixin for Docker's Claude Code workload: Nix, direnv,
+# the check gate and skill packs. CI publishes it as
+# ghcr.io/curantes/claude-nix; bin/sbx-claude adds it, or by hand:
 #
-#   sbx run --name NAME --kit ~/git/sbx-config/claude-nix claude DIR
+#   sbx run --name NAME --kit ghcr.io/curantes/claude-nix:main claude DIR
 #
-# Its files come from claude-nix.dockerfile. Prototype: see README.md
-# ("Mixin") for how to try it and what it can't do yet.
+# Its files come from claude-nix.dockerfile; see README.md.
 schemaVersion: "3"
 kind: mixin
 displayName: Claude Code with Nix
@@ -19,8 +19,8 @@ licenses: [Apache-2.0]
 version: "0.1.0"
 
 capabilities:
-  # Same hosts as policy/allow/claude-nix.txt, which the template needs
-  # in the global policy instead.
+  # The hosts Nix needs, for this sandbox only: the global policy can
+  # stay deny-all.
   - type: com.docker.sandbox/network-policy@1
     config:
       runtime:

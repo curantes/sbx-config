@@ -1,30 +1,27 @@
 #!/usr/bin/env bash
-# Apply the hardened sbx baseline: settings, plus the network allowlist of
-# each template. Idempotent: only changes what differs, and prints it.
+# Apply the hardened sbx baseline: settings, and a check of the global
+# network policy. Idempotent: only changes what differs, and prints it.
 #
-#   policy/apply.sh [--dry-run] [--browser] [--allow-local-kits] [TEMPLATE...]
+#   policy/apply.sh [--dry-run] [--browser] [--allow-local-kits]
 #
-# TEMPLATE names a file in policy/allow/ (default: all of them). Switching
+# Kits bring the hosts they need, for their own sandboxes only. Switching
 # the global policy from `balanced` to `deny-all` is a separate, manual
 # step because it needs `sbx policy reset`; see policy/README.md.
 set -euo pipefail
-cd "$(dirname "$0")"
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+cd "$(dirname "$self")"
 command -v jq >/dev/null || { echo "apply.sh needs jq" >&2; exit 2; }
 
-dry=0 browser=false local_kits=false templates=()
+dry=0 browser=false local_kits=false
 for arg in "$@"; do
   case $arg in
     --dry-run) dry=1 ;;
     --browser) browser=true ;;
     --allow-local-kits) local_kits=true ;;
-    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0 ;;
-    -*) echo "unknown option: $arg" >&2; exit 2 ;;
-    *) templates+=("$arg") ;;
+    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$self"; exit 0 ;;
+    *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
-if [[ ${#templates[@]} -eq 0 ]]; then
-  for f in allow/*.txt; do templates+=("$(basename "$f" .txt)"); done
-fi
 
 restart=0 changed_settings=0
 run() {
@@ -117,25 +114,20 @@ else
   echo "ok      global policy has no default allow rules (deny-all)"
 fi
 
-for t in "${templates[@]}"; do
-  file=allow/$t.txt
-  [[ -f $file ]] || { echo "no allowlist for template '$t' ($file)" >&2; exit 2; }
-  echo "-- $t"
-  missing=()
-  while read -r host _; do
-    [[ -z $host || $host == \#* ]] && continue
-    [[ $host == *:* ]] || host=$host:443
-    if sbx policy check network "$host" --json | grep -q '"allowed": *true'; then
-      echo "ok      $host"
-    else
-      echo "allow   $host"
-      missing+=("$host")
-    fi
-  done < "$file"
-  if (( ${#missing[@]} )); then
-    run sbx policy allow network "$(IFS=,; echo "${missing[*]}")"
+# The claude-nix template needed these hosts in the global policy; its
+# kit allows them per sandbox. Only reported: you may want them anyway.
+old=()
+for host in cache.nixos.org tarballs.nixos.org github.com api.github.com \
+  codeload.github.com objects.githubusercontent.com; do
+  if sbx policy check network "$host:443" --json | grep -q '"allowed": *true'; then
+    old+=("$host:443")
   fi
 done
+if (( ${#old[@]} )); then
+  echo "note    the global policy allows hosts only the claude-nix template needed"
+  echo "        (its kit allows them per sandbox); to remove rules you added for it:"
+  echo "          sbx policy rm network --resource $(IFS=,; echo "${old[*]}")"
+fi
 
 if (( dry )); then
   echo "(dry run: nothing changed)"

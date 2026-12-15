@@ -5,11 +5,10 @@
 #
 # DIR defaults to the current directory; its Git repository root is the
 # workspace. If a sandbox for that workspace exists, it is resumed;
-# otherwise one is created from $SBX_CLAUDE_TEMPLATE (default:
-# localhost/claude-nix:latest) in clone mode, named claude-<repo>. With
-# $SBX_CLAUDE_KIT set, it is created from Docker's claude kit plus that
-# v3 mixin (a kit directory or reference) instead, e.g. the claude-nix
-# mixin prototype: SBX_CLAUDE_KIT=~/git/sbx-config/claude-nix.
+# otherwise one is created in clone mode, named claude-<repo>, from
+# Docker's Claude Code kit plus the claude-nix mixin, both pinned by
+# digest below. $SBX_CLAUDE_WORKLOAD and $SBX_CLAUDE_KIT pick others
+# (a kit reference, or a directory if local kits are allowed).
 # --direct mounts the workspace read-write instead of cloning it (see
 # policy/README.md).
 #
@@ -25,8 +24,15 @@
 # e.g. -- --cpus 4 --memory 8g.
 set -euo pipefail
 
-template=${SBX_CLAUDE_TEMPLATE:-localhost/claude-nix:latest}
-kit=${SBX_CLAUDE_KIT:-}
+# The kits a new sandbox is created from: the workload CI tests the
+# mixin on (claude-nix/test/Dockerfile), and the mixin CI published from
+# main. Renovate bumps both.
+# renovate: datasource=docker
+workload_pin=docker.io/sbx/claude:2.1.346@sha256:43defa8b9fd58a36ce00f90868fe5c95c0c3afab466c21a29fea76f8c046bd46
+# renovate: datasource=docker
+kit_pin=ghcr.io/curantes/claude-nix:main@sha256:303fff8e6aa459de1db47c9c532be977441cc06304274e55484e9a1e6d15b1fc
+workload=${SBX_CLAUDE_WORKLOAD:-$workload_pin}
+kit=${SBX_CLAUDE_KIT:-$kit_pin}
 direct=0 dry=0 dir=. extra=() headless=0 prompt=
 while (( $# )); do
   case $1 in
@@ -86,13 +92,10 @@ fi
 
 if [[ -z $name ]]; then
   name=claude-$(basename "$dir" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.\n-' '-')
-  if [[ -n $kit ]]; then
-    # sbx reads a kit directory relative to its own working directory.
-    [[ -d $kit ]] && kit=$(cd "$kit" && pwd -P)
-    args=(--name "$name" --kit "$kit")
-  else
-    args=(--name "$name" --pull never --template "$template")
-  fi
+  # sbx reads a kit directory relative to its own working directory.
+  [[ -d $kit ]] && kit=$(cd "$kit" && pwd -P)
+  [[ -d $workload ]] && workload=$(cd "$workload" && pwd -P)
+  args=(--name "$name" --kit "$kit")
   mode=direct
   if (( !direct )); then args+=(--clone); mode=clone; fi
   echo "sbx-claude: creating sandbox $name ($mode mode)" >&2
@@ -105,9 +108,9 @@ if [[ -z $name ]]; then
   if (( headless )); then
     echo "sbx-claude: a new sandbox has no Claude login: this needs an 'anthropic' sbx secret, or attach once with sbx-claude and /login" >&2
   else
-    run sbx run "${args[@]}" "${extra[@]}" claude "$dir"
+    run sbx run "${args[@]}" "${extra[@]}" "$workload" "$dir"
   fi
-  step sbx create "${args[@]}" "${extra[@]}" claude "$dir"
+  step sbx create "${args[@]}" "${extra[@]}" "$workload" "$dir"
 else
   echo "sbx-claude: using sandbox $name" >&2
   if (( direct || ${#extra[@]} )); then
@@ -128,10 +131,11 @@ step sbx exec -i -w "$dir" "$name" \
 echo "sbx-claude: Claude exited with status $status; fetch its commits with: git fetch sandbox-$name" >&2
 
 # The check gate keeps a state folder named after each session it
-# watches: a sandbox that has the gate (claude-nix template or mixin)
-# but whose hooks didn't load must not pass as checked. 0: it ran; 1: it
-# didn't; 2: no gate in this sandbox; 3: nothing for it to watch (not a
-# Git repository, or claude.checkGate=false). Paths as in claude-nix's
+# watches: a sandbox that has the gate (the claude-nix mixin, or the
+# template before it) but whose hooks didn't load must not pass as
+# checked. 0: it ran; 1: it didn't; 2: no gate in this sandbox; 3:
+# nothing for it to watch (not a Git repository, or
+# claude.checkGate=false). Paths as in claude-nix's
 # managed-settings.json.
 (( dry )) && exit "$status"
 gate=0
@@ -142,7 +146,10 @@ sbx exec -w "$dir" "$name" sh -c '
   [ "$(git config --type=bool --get claude.checkGate || echo true)" = true ] || exit 3
   [ -d "/home/agent/.local/state/claude-check-gate/$1" ]' sh "$session" || gate=$?
 case $gate in
-  0|2|3) ;;
+  0|3) ;;
+  # Not a failure: other kits have no gate. But a sandbox from an old
+  # template image without one would otherwise pass silently.
+  2) echo "sbx-claude: $name has no check gate (not created from the claude-nix kit?): Claude's work wasn't held to the project's check" >&2 ;;
   1) echo "sbx-claude: the check gate didn't run in $name (its hooks aren't loaded): Claude's work wasn't held to the project's check" >&2 ;;
   *) echo "sbx-claude: couldn't check whether the check gate ran in $name (sbx exec exited $gate)" >&2 ;;
 esac
