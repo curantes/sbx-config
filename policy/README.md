@@ -59,7 +59,9 @@ With `kit.requireSignature=true` that fails:
 
 The kit is signed, with Docker's [Hardened Images
 key](https://registry.scout.docker.com/keyring/dhi/latest.pub), but in
-the legacy cosign format; sbx v0.54 only reads Sigstore bundles, so no
+the legacy cosign format; sbx only reads the Sigstore bundles that
+`sbx kit sign` attaches (referrer type
+`application/vnd.docker.sandbox.kit.signature.v1`), so no
 `kit.trustedSigners` entry helps (`sbx kit verify --key` says the same).
 Some agent kits, like `docker.io/sbx/codex`, aren't signed at all
 (checked 2026-12-06).
@@ -79,9 +81,10 @@ checks. To use a kit from elsewhere, add its prefix to the list (and to
 
     sbx settings set kit.allowedSources '["docker.io/sbx/","dhi.io/","ghcr.io/curantes/claude-nix","ghcr.io/myorg/"]'
 
-The mixin is signed anyway, keyless, by the workflow that publishes it,
-so turning signatures back on needs only a `kit.trustedSigners` entry
-for that identity, next to Docker's default one:
+The mixin is signed anyway, keyless, with `sbx kit sign` by the
+workflow that publishes it, so turning signatures back on needs only a
+`kit.trustedSigners` entry for that identity, next to Docker's default
+one (kits published before this used cosign and don't verify):
 
     sbx kit verify ghcr.io/curantes/claude-nix:main \
       --certificate-identity https://github.com/curantes/sbx-config/.github/workflows/build.yml@refs/heads/main \

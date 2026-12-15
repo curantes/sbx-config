@@ -91,7 +91,7 @@ jobs:
 
   # Publish the tested kit from main: ghcr.io/<owner>/claude-nix with tag
   # sha-<commit> and, unless main has moved on, :main; signed keyless
-  # with this workflow's GitHub identity.
+  # with this workflow's GitHub identity, by sbx itself.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: claude-nix-mixin
@@ -124,15 +124,36 @@ jobs:
           [[ $digest == sha256:* ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # sbx only accepts signatures that `sbx kit sign` attaches (referrer
+      # type application/vnd.docker.sandbox.kit.signature.v1); it ignores
+      # cosign's. The release tarball is checked against its pinned digest
+      # (GitHub lists each asset's), and installed without root into the
+      # runner's temp dir; no daemon is started (lars20070/sbxagent's
+      # release workflow signs the same way). Bump both together.
+      - name: Install sbx
+        env:
+          SBX_VERSION: v0.56.0
+          SBX_SHA256: 4fae2e0517af832b9a202ca1d26fa59292ee58be312559cc9b2225e29b455ed8
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sbx.tar.gz" \
+            "https://github.com/docker/sbx-releases/releases/download/$SBX_VERSION/DockerSandboxes-linux-amd64.tar.gz"
+          echo "$SBX_SHA256  $RUNNER_TEMP/sbx.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/sbx.tar.gz" -C "$RUNNER_TEMP"
+          PREFIX="$RUNNER_TEMP/sbx" "$RUNNER_TEMP/docker-sbx/install.sh"
+          "$RUNNER_TEMP/sbx/bin/sbx" version
+          echo "$RUNNER_TEMP/sbx/bin" >> "$GITHUB_PATH"
+
+      # Keyless: sbx mints the OIDC token from the job's id-token
+      # permission and reaches ghcr.io with the login above. The verify is
+      # the check a sandbox's sbx runs, against this workflow's identity.
       - name: Sign
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
-          cosign sign --yes "$IMAGE@$DIGEST"
-          cosign verify "$IMAGE@$DIGEST" \
+          sbx kit sign --no-input "$IMAGE@$DIGEST"
+          sbx kit verify --no-input "$IMAGE@$DIGEST" \
             --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/build.yml@refs/heads/main" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
           echo "Published and signed $IMAGE:sha-$GITHUB_SHA@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
       # Only a signed digest becomes :main, and only from the head of
