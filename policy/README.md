@@ -39,7 +39,7 @@ recreate long-lived ones regularly.
 | `ssh.agentForwardingEnabled` | `false` | `true` | Code in a sandbox could otherwise sign with your host SSH keys. Needs `sbx daemon restart`. |
 | `browser.enabled` | `false` | `true` | Code in a sandbox could otherwise open URLs in your host browser. `--browser` keeps it on; see [Pro/Max login](#promax-login). |
 | `skills.defaultMode` | `off` | `readonly` | Don't mount the host's shared agent skills store. Pass `--skills readonly` to a sandbox that needs it. |
-| `kit.allowedSources` | `["docker.io/sbx/","dhi.io/"]` | `["docker.io/","dhi.io/"]` | Kits run install steps as root; accept them only from Docker's own namespaces, not from any Docker Hub repository. See [Kit sources](#kit-sources). |
+| `kit.allowedSources` | `["docker.io/sbx/","dhi.io/","ghcr.io/curantes/claude-nix"]` | `["docker.io/","dhi.io/"]` | Kits run install steps as root; accept them only from Docker's own namespaces and this repository's claude-nix mixin, not from any Docker Hub repository. See [Kit sources](#kit-sources). |
 | `kit.requireSignature` | `false` | `false` | sbx v0.54 can't verify the signatures on Docker's agent kits, so `true` blocks every agent. See [Kit sources](#kit-sources). |
 | `kit.allowLocalKits` | `false` | `true` | Only kits from allowed remote sources. `--allow-local-kits` keeps local kits while you develop one. |
 | `clipboard.imagePaste` | `false` | `false` | Sandboxes can't read the host clipboard. |
@@ -67,12 +67,25 @@ Some agent kits, like `docker.io/sbx/codex`, aren't signed at all
 So the baseline turns the signature requirement off and narrows
 `kit.allowedSources` instead: by default sbx installs kits from any
 repository on Docker Hub, which anyone can push to; the baseline accepts
-only Docker's `sbx` namespace and its Hardened Images registry. Trust
-then rests on Docker's registry accounts rather than a signature that
-sbx checks. To use a kit from elsewhere, add its prefix to the list
-(and to `apply.sh`, or the next run reverts it):
+only Docker's `sbx` namespace and its Hardened Images registry, plus
+`ghcr.io/curantes/claude-nix`, the
+[claude-nix mixin](../claude-nix/README.md#mixin-prototype) this
+repository's CI publishes (that repository only, not every
+`ghcr.io/curantes/` package: sbx matches entries at path-segment
+boundaries, so `claude-nix` doesn't cover `claude-nixos`). Trust then
+rests on those registry accounts rather than a signature that sbx
+checks. To use a kit from elsewhere, add its prefix to the list (and to
+`apply.sh`, or the next run reverts it):
 
-    sbx settings set kit.allowedSources '["docker.io/sbx/","dhi.io/","ghcr.io/myorg/"]'
+    sbx settings set kit.allowedSources '["docker.io/sbx/","dhi.io/","ghcr.io/curantes/claude-nix","ghcr.io/myorg/"]'
+
+The mixin is signed anyway, keyless, by the workflow that publishes it,
+so turning signatures back on needs only a `kit.trustedSigners` entry
+for that identity, next to Docker's default one:
+
+    sbx kit verify ghcr.io/curantes/claude-nix:main \
+      --certificate-identity https://github.com/curantes/sbx-config/.github/workflows/build.yml@refs/heads/main \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 Turn `kit.requireSignature` back on once Docker's agent kits verify:
 

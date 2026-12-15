@@ -42,18 +42,31 @@ is the descriptor (network policy, one install hook) and
 [`claude-nix.dockerfile`](claude-nix.dockerfile) builds the files it
 lays over the workload: `/nix`, the Nix profile, direnv config, check
 gate and skill packs in `~agent`, and `/etc/nix`, `/etc/claude-code` and
-[`nix-env.sh`](nix-env.sh) with `env.sh`. sbx builds it from this
-directory; it isn't published yet, so local kits must be allowed:
+[`nix-env.sh`](nix-env.sh) with `env.sh`.
 
-    ../policy/apply.sh --allow-local-kits
+CI publishes it from `main` as `ghcr.io/curantes/claude-nix` (`:main`
+and `:sha-<commit>`, `linux/amd64` only), signed by the workflow (see the
+[repository README](../README.md#checks)); the baseline allows that
+source:
+
     cd ~/src/project                         # a repository with no sandbox yet
-    SBX_CLAUDE_KIT=~/git/sbx-config/claude-nix sbx-claude
+    SBX_CLAUDE_KIT=ghcr.io/curantes/claude-nix:main sbx-claude
     sbx exec -i claude-project env BASH_ENV=/etc/sandbox-persistent.sh \
       bash -s < ~/git/sbx-config/claude-nix/test/smoke.sh
     sbx-claude -p "run nix --version and just --version"   # exits 1 if the gate didn't run
 
+To try local changes, let sbx build it from this directory, which
+needs local kits allowed:
+
+    ../policy/apply.sh --allow-local-kits
+    SBX_CLAUDE_KIT=~/git/sbx-config/claude-nix sbx-claude
+
 sbx doesn't rebuild an existing sandbox: after changing the mixin,
 `sbx rm` it and create it again.
+
+CI's `claude-nix-mixin` job runs the same smoke test without sbx: it
+lays the mixin over the pinned workload with
+[`test/Dockerfile`](test/Dockerfile) and runs the install hook itself.
 
 Tested 2026-12-13 with sbx v0.55.0: `smoke.sh` passes in a sandbox from
 `claude` plus this mixin, and `sbx-claude -p` finds that the gate ran.
@@ -77,8 +90,12 @@ What the mixin can't do the template's way, found so far:
   `CLAUDE.md` or `managed-settings.json` there today (checked
   2026-12-13); if it starts to, the overlay collides and creation fails.
   The template appends to the first and stops its build on the second.
-- **Pins aren't kept current yet.** Renovate skips
-  `claude-nix.dockerfile` until CI builds the mixin.
+- **`/usr` may become root's.** The kit frontend packs the descriptor
+  into the kit under `/usr/share/sandbox/kit/claude-nix/`, with
+  root-owned parents, while the workload's `/usr` is the agent's. If
+  sbx gives a directory in both the mixin's owner, a sandbox's `/usr`
+  is root's (its `/usr/local` stays the agent's); smoke.sh passes
+  either way. CI's collision check skips these parents.
 
 ## Allow Nix network access (once)
 

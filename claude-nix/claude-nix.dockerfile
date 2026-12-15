@@ -10,15 +10,14 @@
 #                                 gate and skill-pack links (agent)
 #   /etc/nix                      nix.conf, the nixpkgs registry pin
 #   /etc/claude-code              managed CLAUDE.md and settings (gate)
-#   /usr/local/share/claude-nix   nix-env.sh and env.sh
+#   /opt/claude-nix               nix-env.sh and env.sh
 #
 # No file the workload already ships: a collision fails sandbox
-# creation. Hooking into /etc/sandbox-persistent.sh, which the workload
+# creation. A directory in both must have the workload's owner (the
+# workload's /usr/local is the agent's, hence /opt, which is root's). Hooking into /etc/sandbox-persistent.sh, which the workload
 # owns, is left to the descriptor's install hook.
 #
-# The pins below match the template's Dockerfile. Renovate skips this
-# file until CI builds the mixin (.github/renovate.json5): copy bumps
-# over by hand meanwhile.
+# The pins below match the template's Dockerfile; Renovate bumps both.
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 
 # An agent user (uid 1000) with an empty home: whatever ends up in it
@@ -36,7 +35,7 @@ COPY nix.conf /etc/nix/nix.conf
 # See the template's Dockerfile for why the pin replaces the global
 # registry. Renovate bumps it weekly to the head of nixpkgs-unstable.
 # renovate: datasource=git-refs depName=nixpkgs packageName=https://github.com/NixOS/nixpkgs branch=nixpkgs-unstable
-ARG NIXPKGS_REV=0239e8531fa85b5e6c75eb4bac462c20a9aae230
+ARG NIXPKGS_REV=5845f98838c97f955775009bea141c8e442b692c
 RUN printf '%s\n' \
       '{"version":2,"flakes":[{"from":{"type":"indirect","id":"nixpkgs"},' \
       "\"to\":{\"type\":\"github\",\"owner\":\"NixOS\",\"repo\":\"nixpkgs\",\"rev\":\"${NIXPKGS_REV}\"}}]}" \
@@ -64,7 +63,7 @@ RUN nix registry list | grep -qxF "global flake:nixpkgs github:NixOS/nixpkgs/${N
 # The check gate and skill packs, as in the template (same paths, which
 # managed-settings.json and sbx-claude expect).
 # renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
-ARG NIX_CONFIG_REV=34d9d9d57980c7ff230c6bd6439ded23f7c7cca0
+ARG NIX_CONFIG_REV=954ed44be03917d93c3c69327bd884563cb869b7
 RUN share=/home/agent/.local/share/claude-nix \
  && install -d "$share" /home/agent/.claude/skills \
  && nix build --out-link "$share/check-gate" \
@@ -86,15 +85,15 @@ RUN share=/home/agent/.local/share/claude-nix \
 USER root
 COPY sandbox-CLAUDE.md /out/etc/claude-code/CLAUDE.md
 COPY managed-settings.json /out/etc/claude-code/managed-settings.json
-COPY env.sh nix-env.sh /out/usr/local/share/claude-nix/
+COPY env.sh nix-env.sh /out/opt/claude-nix/
 RUN install -d -m 0755 /out/home \
  && cp -a /nix /out/nix \
  && cp -a /home/agent /out/home/agent \
  && cp -a /etc/nix /out/etc/nix \
  && chown 0:0 /out /out/home \
- && chown -R 0:0 /out/etc /out/usr \
+ && chown -R 0:0 /out/etc /out/opt \
  && chmod 0755 /out /out/home \
- && chmod 0644 /out/etc/claude-code/* /out/usr/local/share/claude-nix/* \
+ && chmod 0644 /out/etc/claude-code/* /out/opt/claude-nix/* \
  # Files the workload ships in the agent's home would collide.
  && for f in .bashrc .bash_profile .profile .claude.json .cache .docker .local/bin; do \
       test ! -e "/out/home/agent/$f" || { echo "overlay ships ~/$f" >&2; exit 1; }; \

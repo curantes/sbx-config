@@ -44,6 +44,6 @@ capabilities:
           command: |
             set -e
             add() { grep -qxF "$2" "$1" 2>/dev/null || printf '%s\n' "$2" >> "$1"; }
-            add /etc/sandbox-persistent.sh '. /usr/local/share/claude-nix/nix-env.sh'
-            add /etc/sandbox-persistent.sh '. /usr/local/share/claude-nix/env.sh'
+            add /etc/sandbox-persistent.sh '. /opt/claude-nix/nix-env.sh'
+            add /etc/sandbox-persistent.sh '. /opt/claude-nix/env.sh'
             add /home/agent/.bashrc 'command -v direnv >/dev/null && eval "$(direnv hook bash)"'

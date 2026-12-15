@@ -61,7 +61,9 @@ home.shellAliases.sc = "sbx-claude";
 
 ## Maintenance
 
-Everything a build pulls in is pinned, and
+Everything a build pulls in is pinned (the template's `Dockerfile` and
+the mixin's `claude-nix.dockerfile` carry the same Nix, nixpkgs and
+nix-config pins), and
 [Renovate](https://docs.renovatebot.com/) (the hosted Mend app,
 configured in [`.github/renovate.json5`](.github/renovate.json5))
 keeps the pins current:
@@ -69,9 +71,12 @@ keeps the pins current:
 | Pin | Where | Tracked as | PRs | Automerge |
 |---|---|---|---|---|
 | Base image digest | `ARG BASE_IMAGE` | Docker digest (custom regex manager) | Mondays | yes |
+| Mixin build stage | `FROM` in `claude-nix.dockerfile` | Docker digest | Mondays | yes |
+| Claude Code workload (mixin test) | `ARG WORKLOAD` in `claude-nix/test/Dockerfile` | Docker tag + digest (custom regex manager) | Mondays | digest/patch |
 | nixpkgs revision | `ARG NIXPKGS_REV` | head of `nixpkgs-unstable` (custom regex manager) | Mondays | yes |
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
 | Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
+| Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | yes |
 | GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | digest/patch |
 | Renovate (config validator) | `RENOVATE_VERSION` in the validator workflow | npm (`customManagers:githubActionsVersions`) | 3 days after release | minor/patch |
 
@@ -96,15 +101,28 @@ Version ARGs must end in `_VERSION` to match the preset.
 
 ### Checks
 
-A ruleset on `main` requires two checks before anything merges, which
+A ruleset on `main` requires three checks before anything merges, which
 is what makes automerge safe:
 
 - **`claude-nix`** ([build.yml](.github/workflows/build.yml)): builds
-  the image and runs [`claude-nix/test/smoke.sh`](claude-nix/test/smoke.sh)
+  the template image and runs [`claude-nix/test/smoke.sh`](claude-nix/test/smoke.sh)
   in it. The image is never pushed.
+- **`claude-nix-mixin`** (same workflow): builds the mixin, lays it over
+  the pinned Claude Code workload ([`claude-nix/test/Dockerfile`](claude-nix/test/Dockerfile)),
+  runs the descriptor's install hook and then the same smoke test. It
+  fails, as sbx would, if the mixin ships a file the workload already
+  has. It tests the pinned workload only, which is the one
+  `sbx-claude` will use.
 - **`Renovate Config`**
   ([renovate-config.yml](.github/workflows/renovate-config.yml)):
   `renovate-config-validator --strict`.
+
+On `main`, the **`publish`** job then pushes the kit that job tested,
+unchanged, to `ghcr.io/curantes/claude-nix` (`:sha-<commit>`, and `:main`
+if the commit is still the head of `main`), for `linux/amd64` only, and
+signs it, keyless, with the workflow's GitHub identity. The first push
+creates the package as private: make it public once in its package
+settings on GitHub, or sbx can't pull it.
 
 Repository admins can bypass the ruleset and push to `main` directly.
 Renovate merges through GitHub auto-merge, which must stay enabled in
