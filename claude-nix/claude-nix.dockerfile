@@ -35,7 +35,7 @@ COPY nix.conf /etc/nix/nix.conf
 # See the template's Dockerfile for why the pin replaces the global
 # registry. Renovate bumps it weekly to the head of nixpkgs-unstable.
 # renovate: datasource=git-refs depName=nixpkgs packageName=https://github.com/NixOS/nixpkgs branch=nixpkgs-unstable
-ARG NIXPKGS_REV=0239e8531fa85b5e6c75eb4bac462c20a9aae230
+ARG NIXPKGS_REV=5845f98838c97f955775009bea141c8e442b692c
 RUN printf '%s\n' \
       '{"version":2,"flakes":[{"from":{"type":"indirect","id":"nixpkgs"},' \
       "\"to\":{\"type\":\"github\",\"owner\":\"NixOS\",\"repo\":\"nixpkgs\",\"rev\":\"${NIXPKGS_REV}\"}}]}" \
@@ -63,7 +63,7 @@ RUN nix registry list | grep -qxF "global flake:nixpkgs github:NixOS/nixpkgs/${N
 # The check gate and skill packs, as in the template (same paths, which
 # managed-settings.json and sbx-claude expect).
 # renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
-ARG NIX_CONFIG_REV=34d9d9d57980c7ff230c6bd6439ded23f7c7cca0
+ARG NIX_CONFIG_REV=954ed44be03917d93c3c69327bd884563cb869b7
 RUN share=/home/agent/.local/share/claude-nix \
  && install -d "$share" /home/agent/.claude/skills \
  && nix build --out-link "$share/check-gate" \
