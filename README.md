@@ -120,7 +120,8 @@ is what makes automerge safe:
 On `main`, the **`publish`** job then pushes the kit that job tested,
 unchanged, to `ghcr.io/curantes/claude-nix` (`:sha-<commit>`, and `:main`
 if the commit is still the head of `main`), for `linux/amd64` only, and
-signs it, keyless, with the workflow's GitHub identity. The first push
+signs it with `sbx kit sign`, keyless, with the workflow's GitHub
+identity (sbx ignores cosign's own signatures). The first push
 creates the package as private: make it public once in its package
 settings on GitHub, or sbx can't pull it.
 
