@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Smoke test run inside the built image by CI:
-#   docker run --rm -v "$PWD/claude-nix/test:/test:ro" --entrypoint bash \
-#     -e BASH_ENV=/etc/sandbox-persistent.sh claude-nix:ci /test/smoke.sh
+# Smoke test for the claude-nix mixin. CI runs it as agent in the mixin
+# laid over the pinned workload (test/Dockerfile, after the install
+# hook); in a sandbox, run it with:
+#   sbx exec -i NAME env BASH_ENV=/etc/sandbox-persistent.sh \
+#     bash -s < claude-nix/test/smoke.sh
 set -euo pipefail
 
 grep -q "claude-nix" /etc/claude-code/CLAUDE.md

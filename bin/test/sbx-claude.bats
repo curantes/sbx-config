@@ -30,6 +30,11 @@ setup() {
 	chmod +x "$BATS_TEST_TMPDIR/bin/sbx"
 	PATH=$BATS_TEST_TMPDIR/bin:$PATH
 
+	# The kits a new sandbox is created from, as pinned in the script.
+	workload=$(sed -n 's/^workload_pin=//p' "$script")
+	kit=$(sed -n 's/^kit_pin=//p' "$script")
+	[[ -n $workload && -n $kit ]]
+
 	repo=$BATS_TEST_TMPDIR/My-Repo
 	git init -q "$repo"
 	repo=$(cd "$repo" && pwd -P)
@@ -47,7 +52,7 @@ claude_call() {
 @test "-p creates a clone-mode sandbox, then runs claude -p in it" {
 	run "$script" -p 'fix the tests'
 	[[ $status -eq 0 ]]
-	[[ $(calls create) == "create --name claude-my-repo --pull never --template localhost/claude-nix:latest --clone claude $repo" ]]
+	[[ $(calls create) == "create --name claude-my-repo --kit $kit --clone $workload $repo" ]]
 	[[ $(claude_call) == "exec -i -w $repo claude-my-repo claude -p --permission-mode bypassPermissions -- fix the tests" ]]
 	[[ -z $(calls run) ]]
 	[[ $output == *"git fetch sandbox-claude-my-repo"* ]]
@@ -121,10 +126,10 @@ claude_call() {
 	[[ $status -eq 3 ]]
 }
 
-@test "-p doesn't expect a gate from a template without one" {
+@test "-p warns, but doesn't fail, when the sandbox has no gate" {
 	FAKE_GATE=2 run "$script" -p hi
 	[[ $status -eq 0 ]]
-	[[ $output != *"check gate"* ]]
+	[[ $output == *"has no check gate"* ]]
 }
 
 @test "-p returns Claude's exit status" {
@@ -144,7 +149,7 @@ claude_call() {
 @test "-p passes arguments after -- to sbx create" {
 	run "$script" -p hi -- --cpus 4
 	[[ $status -eq 0 ]]
-	[[ $(calls create) == *" --clone --cpus 4 claude $repo" ]]
+	[[ $(calls create) == *" --clone --cpus 4 $workload $repo" ]]
 }
 
 @test "-p --dry-run only prints what it would run" {
@@ -158,20 +163,33 @@ claude_call() {
 @test "without -p a new sandbox is created and attached with sbx run" {
 	run "$script"
 	[[ $status -eq 0 ]]
-	[[ $(calls run) == "run --name claude-my-repo --pull never --template localhost/claude-nix:latest --clone claude $repo" ]]
+	[[ $(calls run) == "run --name claude-my-repo --kit $kit --clone $workload $repo" ]]
 	[[ -z $(calls create) && -z $(calls exec) ]]
+}
+
+@test "the pins are kit references by tag and digest" {
+	[[ $workload =~ ^docker\.io/sbx/claude:[^@]+@sha256:[0-9a-f]{64}$ ]]
+	[[ $kit =~ ^ghcr\.io/curantes/claude-nix:main@sha256:[0-9a-f]{64}$ ]]
 }
 
 @test "SBX_CLAUDE_KIT creates the sandbox with that kit directory, as an absolute path" {
 	mkdir "$BATS_TEST_TMPDIR/kit"
 	SBX_CLAUDE_KIT=../kit run "$script"
 	[[ $status -eq 0 ]]
-	kit=$(cd "$BATS_TEST_TMPDIR/kit" && pwd -P)
-	[[ $(calls run) == "run --name claude-my-repo --kit $kit --clone claude $repo" ]]
+	dir=$(cd "$BATS_TEST_TMPDIR/kit" && pwd -P)
+	[[ $(calls run) == "run --name claude-my-repo --kit $dir --clone $workload $repo" ]]
 }
 
-@test "SBX_CLAUDE_KIT passes a kit reference through" {
-	SBX_CLAUDE_KIT=ghcr.io/example/kit:1.0.0 run "$script" -p hi
+@test "SBX_CLAUDE_WORKLOAD takes a kit directory too, as an absolute path" {
+	mkdir "$BATS_TEST_TMPDIR/workload"
+	SBX_CLAUDE_WORKLOAD=../workload run "$script"
+	[[ $status -eq 0 ]]
+	dir=$(cd "$BATS_TEST_TMPDIR/workload" && pwd -P)
+	[[ $(calls run) == "run --name claude-my-repo --kit $kit --clone $dir $repo" ]]
+}
+
+@test "SBX_CLAUDE_KIT and SBX_CLAUDE_WORKLOAD pass kit references through" {
+	SBX_CLAUDE_KIT=ghcr.io/example/kit:1.0.0 SBX_CLAUDE_WORKLOAD=claude run "$script" -p hi
 	[[ $status -eq 0 ]]
 	[[ $(calls create) == "create --name claude-my-repo --kit ghcr.io/example/kit:1.0.0 --clone claude $repo" ]]
 }

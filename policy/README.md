@@ -1,7 +1,7 @@
 # Hardened sbx baseline
 
     policy/apply.sh --dry-run     # show what would change
-    policy/apply.sh               # apply settings + template allowlists
+    policy/apply.sh               # apply settings, check the network policy
 
 The script is idempotent: it compares each setting and host with the
 current state, changes only what differs, and ends with the next steps
@@ -120,21 +120,23 @@ planted: `git status`, `ls .git/hooks`, and changes under `.claude/`.
 
 ## Network policy
 
-Each file in [`allow/`](allow/) lists the hosts a template needs inside
-the sandbox; `apply.sh` adds the ones the current policy doesn't
-already allow. The Claude agent kit allows its own Anthropic hosts per
-sandbox, so they aren't listed.
-
-Under `balanced`, these rules add nothing; the gain comes from
-switching to `deny-all`. That requires resetting the policy, which
-**removes all local rules**, including ones you added yourself, so it's
-a manual step:
+Kits bring the hosts they need as rules for their own sandboxes only:
+the Claude Code kit its Anthropic hosts, the
+[claude-nix kit](../claude-nix/README.md#network) the Nix cache and
+GitHub. So the global policy needs no allow rules of its own, and the
+gain comes from switching it from `balanced` to `deny-all`. That
+requires resetting the policy, which **removes all local rules**,
+including ones you added yourself, so it's a manual step:
 
     sbx policy ls --wide --source local   # note rules you added and want to keep
     sbx policy reset
     sbx policy init deny-all
-    policy/apply.sh                       # template allowlists
     sbx policy allow network <host>       # your own additions
+
+The claude-nix template that the kit replaced needed its hosts in the
+global policy (earlier versions of `apply.sh` added them). `apply.sh`
+reports them if they're still there, with the command that removes
+them.
 
 When something fails because a host is blocked, find it and allow only
 what you trust (`--sandbox <name>` keeps a rule to one sandbox):

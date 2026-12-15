@@ -2,15 +2,16 @@
 
 Configuration for [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/)
 (`sbx`), which run coding agents in an isolated microVM: a hardened
-baseline for sbx settings and network policy, and templates.
+baseline for sbx settings and network policy, and a kit that adds Nix
+to Docker's Claude Code sandbox.
 
 ## Hardened baseline
 
 Agents in these sandboxes run without permission prompts, so the
 sandbox is the only boundary. [`policy/`](policy/) describes what still
 crosses it and locks it down: sbx defaults that reach back to the host
-(SSH agent, host browser, shared skills store, unsigned kits), a
-`deny-all` network policy with per-template allowlists, clone mode so
+(SSH agent, host browser, shared skills store, kits from anywhere), a
+`deny-all` network policy that kits extend per sandbox, clone mode so
 agents never write to your checkout, and narrow credentials. Run
 `policy/apply.sh --dry-run` to see what it would change.
 
@@ -29,9 +30,10 @@ you're in, following the baseline:
 
 The workspace is the Git repository root. If a sandbox already uses it,
 it's resumed whatever its name; otherwise a new one named
-`claude-<repo>` is created in clone mode from the `claude-nix` template
-(`SBX_CLAUDE_TEMPLATE` picks another). Outside a Git repository it
-refuses unless you pass `--direct`. It needs `jq`.
+`claude-<repo>` is created in clone mode from Docker's Claude Code kit
+plus the [`claude-nix`](claude-nix/) kit, both pinned by digest in the
+script (`SBX_CLAUDE_WORKLOAD` and `SBX_CLAUDE_KIT` pick others). Outside
+a Git repository it refuses unless you pass `--direct`. It needs `jq`.
 
 Put it on your `PATH`, optionally with a short alias:
 
@@ -53,26 +55,25 @@ home.packages = [
 home.shellAliases.sc = "sbx-claude";
 ```
 
-## Templates
+## Kits
 
-| Template | What it adds |
+| Kit | What it adds |
 |---|---|
-| [`claude-nix`](claude-nix/) | Claude Code with single-user Nix (flakes), direnv and nix-direnv: a project's `use flake` dev shell is on `PATH` for every command Claude runs. |
+| [`claude-nix`](claude-nix/) | A mixin for Docker's Claude Code kit: single-user Nix (flakes), direnv and nix-direnv, so a project's `use flake` dev shell is on `PATH` for every command Claude runs; plus a check gate and skill packs. Published as `ghcr.io/curantes/claude-nix`. |
 
 ## Maintenance
 
-Everything a build pulls in is pinned (the template's `Dockerfile` and
-the mixin's `claude-nix.dockerfile` carry the same Nix, nixpkgs and
-nix-config pins), and
+Everything the kit's build pulls in is pinned, and so are the kits
+`sbx-claude` creates sandboxes from;
 [Renovate](https://docs.renovatebot.com/) (the hosted Mend app,
 configured in [`.github/renovate.json5`](.github/renovate.json5))
 keeps the pins current:
 
 | Pin | Where | Tracked as | PRs | Automerge |
 |---|---|---|---|---|
-| Base image digest | `ARG BASE_IMAGE` | Docker digest (custom regex manager) | Mondays | yes |
 | Mixin build stage | `FROM` in `claude-nix.dockerfile` | Docker digest | Mondays | yes |
-| Claude Code workload (mixin test) | `ARG WORKLOAD` in `claude-nix/test/Dockerfile` | Docker tag + digest (custom regex manager) | Mondays | digest/patch |
+| Claude Code workload | `ARG WORKLOAD` in `claude-nix/test/Dockerfile` and `workload_pin` in `bin/sbx-claude`, bumped together | Docker tag + digest (custom regex managers) | Mondays | digest/patch |
+| claude-nix kit | `kit_pin` in `bin/sbx-claude` | digest of `:main` (custom regex manager) | after each publish | yes |
 | nixpkgs revision | `ARG NIXPKGS_REV` | head of `nixpkgs-unstable` (custom regex manager) | Mondays | yes |
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
 | Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
@@ -86,7 +87,7 @@ digests and nixpkgs commits have no release dates, so they don't wait.
 Pending updates are listed in the Dependency Dashboard issue.
 
 To track a new pin, put a `# renovate:` comment directly above its
-`ARG`, in one of the forms the Dockerfile already uses:
+`ARG`, in one of the forms the Dockerfiles already use:
 
     # renovate: datasource=github-tags depName=owner/repo
     ARG FOO_VERSION=1.2.3
@@ -104,20 +105,23 @@ Version ARGs must end in `_VERSION` to match the preset.
 A ruleset on `main` requires three checks before anything merges, which
 is what makes automerge safe:
 
-- **`claude-nix`** ([build.yml](.github/workflows/build.yml)): builds
-  the template image and runs [`claude-nix/test/smoke.sh`](claude-nix/test/smoke.sh)
-  in it. The image is never pushed.
-- **`claude-nix-mixin`** (same workflow): builds the mixin, lays it over
-  the pinned Claude Code workload ([`claude-nix/test/Dockerfile`](claude-nix/test/Dockerfile)),
-  runs the descriptor's install hook and then the same smoke test. It
-  fails, as sbx would, if the mixin ships a file the workload already
-  has. It tests the pinned workload only, which is the one
-  `sbx-claude` will use.
+- **`claude-nix-mixin`** ([build.yml](.github/workflows/build.yml)):
+  builds the kit, lays it over the pinned Claude Code workload
+  ([`claude-nix/test/Dockerfile`](claude-nix/test/Dockerfile)), runs
+  the descriptor's install hook and then
+  [`claude-nix/test/smoke.sh`](claude-nix/test/smoke.sh). It fails, as
+  sbx would, if the kit ships a file the workload already has. It tests
+  the pinned workload only, which is the one `sbx-claude` uses.
+- **`sbx-claude`** (same workflow): [`bin/test`](bin/test), with a fake
+  `sbx`, including that both of the script's pins are digests.
 - **`Renovate Config`**
   ([renovate-config.yml](.github/workflows/renovate-config.yml)):
   `renovate-config-validator --strict`.
 
-On `main`, the **`publish`** job then pushes the kit that job tested,
+On `main`, unless `:main` already is the kit of the last commit that
+changed what goes into it (the **`kit-changed`** job; otherwise merging
+each kit pin bump would publish again), the **`publish`** job then
+pushes the kit that job tested,
 unchanged, to `ghcr.io/curantes/claude-nix` (`:sha-<commit>`, and `:main`
 if the commit is still the head of `main`), for `linux/amd64` only, and
 signs it with `sbx kit sign`, keyless, with the workflow's GitHub
