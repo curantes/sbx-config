@@ -90,6 +90,12 @@ What the mixin can't do the template's way, found so far:
   `CLAUDE.md` or `managed-settings.json` there today (checked
   2026-12-13); if it starts to, the overlay collides and creation fails.
   The template appends to the first and stops its build on the second.
+- **`/usr` may become root's.** The kit frontend packs the descriptor
+  into the kit under `/usr/share/sandbox/kit/claude-nix/`, with
+  root-owned parents, while the workload's `/usr` is the agent's. If
+  sbx gives a directory in both the mixin's owner, a sandbox's `/usr`
+  is root's (its `/usr/local` stays the agent's); smoke.sh passes
+  either way. CI's collision check skips these parents.
 
 ## Allow Nix network access (once)
 
