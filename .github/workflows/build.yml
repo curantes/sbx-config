@@ -114,10 +114,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # skopeo (preinstalled) copies the layout unchanged, so the pushed
-      # digest is the tested one. Every commit gets its sha- tag; runs for
-      # older commits can finish after newer ones, so only the head of
-      # main moves :main (a run for an older commit would have to stall
-      # between this check and its copy while a newer one fully ran).
+      # digest is the tested one. Every commit gets its sha- tag.
       - name: Push
         id: push
         run: |
@@ -126,14 +123,6 @@ jobs:
           digest=$(cat "$RUNNER_TEMP/digest")
           [[ $digest == sha256:* ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          refs=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main)
-          head=${refs%%[[:space:]]*}
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "can't read the head of main: $refs" >&2; exit 1; }
-          if [[ $head == "$GITHUB_SHA" ]]; then
-            skopeo copy --all --preserve-digests "docker://$IMAGE@$digest" "docker://$IMAGE:main"
-          else
-            echo "main is at $head now; :main not moved" >> "$GITHUB_STEP_SUMMARY"
-          fi
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign
@@ -145,3 +134,20 @@ jobs:
             --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/build.yml@refs/heads/main" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
           echo "Published and signed $IMAGE:sha-$GITHUB_SHA@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+      # Only a signed digest becomes :main, and only from the head of
+      # main: runs for older commits can finish after newer ones (one
+      # would have to stall between this check and its copy while a
+      # newer one fully ran).
+      - name: Move main
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "can't read the head of main: $head" >&2; exit 1; }
+          if [[ $head == "$GITHUB_SHA" ]]; then
+            skopeo copy --all --preserve-digests "docker://$IMAGE@$DIGEST" "docker://$IMAGE:main"
+          else
+            echo "main is at $head now; :main not moved" >> "$GITHUB_STEP_SUMMARY"
+          fi
