@@ -19,20 +19,25 @@ FROM ${WORKLOAD}
 
 # sbx refuses a mixin file at a path the workload already has, and a
 # directory in both takes the mixin's owner: fail here the same way,
-# instead of letting the copy below overwrite it.
+# instead of letting the copy below overwrite it. Lists every problem
+# before failing.
 USER root
 RUN --mount=type=bind,from=mixin,target=/mixin \
-    cd /mixin && find . -mindepth 1 | while IFS= read -r f; do \
-      p=${f#.}; \
-      if [ -d "$f" ] && [ ! -L "$f" ]; then \
-        if [ -L "$p" ] || { [ -e "$p" ] && [ ! -d "$p" ]; }; then \
-          echo "mixin directory collides with a workload file or link: $p" >&2; exit 1; \
-        elif [ -e "$p" ] && [ "$(stat -c %u:%g "$f")" != "$(stat -c %u:%g "$p")" ]; then \
-          echo "mixin directory $p: owner $(stat -c %u:%g "$f"), workload's $(stat -c %u:%g "$p")" >&2; exit 1; \
+    cd /mixin && find . -mindepth 1 | { \
+      bad=0; \
+      while IFS= read -r f; do \
+        p=${f#.}; \
+        if [ -d "$f" ] && [ ! -L "$f" ]; then \
+          if [ -L "$p" ] || { [ -e "$p" ] && [ ! -d "$p" ]; }; then \
+            echo "mixin directory collides with a workload file or link: $p" >&2; bad=1; \
+          elif [ -e "$p" ] && [ "$(stat -c %u:%g "$f")" != "$(stat -c %u:%g "$p")" ]; then \
+            echo "mixin directory $p: owner $(stat -c %u:%g "$f"), workload's $(stat -c %u:%g "$p")" >&2; bad=1; \
+          fi; \
+        elif [ -e "$p" ] || [ -L "$p" ]; then \
+          echo "mixin file collides with the workload: $p" >&2; bad=1; \
         fi; \
-      elif [ -e "$p" ] || [ -L "$p" ]; then \
-        echo "mixin file collides with the workload: $p" >&2; exit 1; \
-      fi; \
-    done
+      done; \
+      exit "$bad"; \
+    }
 COPY --from=mixin / /
 USER 1000

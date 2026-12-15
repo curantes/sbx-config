@@ -10,10 +10,11 @@
 #                                 gate and skill-pack links (agent)
 #   /etc/nix                      nix.conf, the nixpkgs registry pin
 #   /etc/claude-code              managed CLAUDE.md and settings (gate)
-#   /usr/local/share/claude-nix   nix-env.sh and env.sh
+#   /opt/claude-nix               nix-env.sh and env.sh
 #
 # No file the workload already ships: a collision fails sandbox
-# creation. Hooking into /etc/sandbox-persistent.sh, which the workload
+# creation. A directory in both must have the workload's owner (the
+# workload's /usr/local is the agent's, hence /opt, which is root's). Hooking into /etc/sandbox-persistent.sh, which the workload
 # owns, is left to the descriptor's install hook.
 #
 # The pins below match the template's Dockerfile; Renovate bumps both.
@@ -84,15 +85,15 @@ RUN share=/home/agent/.local/share/claude-nix \
 USER root
 COPY sandbox-CLAUDE.md /out/etc/claude-code/CLAUDE.md
 COPY managed-settings.json /out/etc/claude-code/managed-settings.json
-COPY env.sh nix-env.sh /out/usr/local/share/claude-nix/
+COPY env.sh nix-env.sh /out/opt/claude-nix/
 RUN install -d -m 0755 /out/home \
  && cp -a /nix /out/nix \
  && cp -a /home/agent /out/home/agent \
  && cp -a /etc/nix /out/etc/nix \
  && chown 0:0 /out /out/home \
- && chown -R 0:0 /out/etc /out/usr \
+ && chown -R 0:0 /out/etc /out/opt \
  && chmod 0755 /out /out/home \
- && chmod 0644 /out/etc/claude-code/* /out/usr/local/share/claude-nix/* \
+ && chmod 0644 /out/etc/claude-code/* /out/opt/claude-nix/* \
  # Files the workload ships in the agent's home would collide.
  && for f in .bashrc .bash_profile .profile .claude.json .cache .docker .local/bin; do \
       test ! -e "/out/home/agent/$f" || { echo "overlay ships ~/$f" >&2; exit 1; }; \
