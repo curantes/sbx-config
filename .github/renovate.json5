@@ -15,6 +15,10 @@
     "schedule": ["at any time"]
   },
   "osvVulnerabilityAlerts": true,
+  // The nixpkgs pin in flake.lock (off by default in Renovate)
+  "nix": {
+    "enabled": true
+  },
   "customManagers": [
     {
       // Images pinned by digest in a Dockerfile ARG used in FROM, e.g.
@@ -69,7 +73,8 @@
       "groupName": "Claude Code workload"
     },
     {
-      // nixpkgs-unstable moves several times a day, the images (mixin
+      // nixpkgs-unstable moves several times a day (both its pins, the
+      // kit's and flake.lock's, are called nixpkgs), the images (mixin
       // build stage, Claude Code workload) are rebuilt or released often,
       // and nix-config's main (check gate, skill packs) moves with every
       // merge: one PR each per week is plenty. The claude-nix kit isn't
@@ -90,7 +95,8 @@
     },
     {
       // Low-risk updates merge on their own once the required checks
-      // (mixin build + smoke test, sbx-claude tests, Renovate config) pass
+      // (mixin build + smoke test, sbx-claude tests, Renovate config,
+      // flake check) pass
       "matchUpdateTypes": ["digest", "pin", "pinDigest", "patch"],
       "automerge": true,
       "platformAutomerge": true

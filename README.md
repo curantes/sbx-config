@@ -75,6 +75,7 @@ keeps the pins current:
 | Claude Code workload | `ARG WORKLOAD` in `claude-nix/test/Dockerfile` and `workload_pin` in `bin/sbx-claude`, bumped together | Docker tag + digest (custom regex managers) | Mondays | digest/patch |
 | claude-nix kit | `kit_pin` in `bin/sbx-claude` | digest of `:main` (custom regex manager) | after each publish | yes |
 | nixpkgs revision | `ARG NIXPKGS_REV` | head of `nixpkgs-unstable` (custom regex manager) | Mondays | yes |
+| Dev shell nixpkgs | `flake.lock` | head of `nixpkgs-unstable` (`nix` manager) | Mondays, with the kit's | yes |
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
 | Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
 | Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | yes |
@@ -100,9 +101,23 @@ To track a new pin, put a `# renovate:` comment directly above its
 
 Version ARGs must end in `_VERSION` to match the preset.
 
+### Development
+
+[`flake.nix`](flake.nix) has a dev shell with the tools the scripts and
+workflows use; with nix-direnv, run `direnv allow` once and then
+`nix-direnv-reload`. Run `nix-direnv-reload` again, after reading the
+diff, whenever `flake.nix` or `flake.lock` changes: on the host
+[`.envrc`](.envrc) doesn't load such changes by itself, and it keeps
+direnv's cache outside the repository, where an agent confined to the
+repository can't change it.
+
+`nix flake check` runs `shellcheck`, `actionlint` and
+[`bin/test`](bin/test). The kit build and its smoke test need docker and
+run in CI.
+
 ### Checks
 
-A ruleset on `main` requires three checks before anything merges, which
+A ruleset on `main` requires four checks before anything merges, which
 is what makes automerge safe:
 
 - **`claude-nix-mixin`** ([build.yml](.github/workflows/build.yml)):
@@ -117,6 +132,8 @@ is what makes automerge safe:
 - **`Renovate Config`**
   ([renovate-config.yml](.github/workflows/renovate-config.yml)):
   `renovate-config-validator --strict`.
+- **`flake-check`** ([flake.yml](.github/workflows/flake.yml)):
+  `nix flake check`, and that the dev shell builds.
 
 On `main`, unless nothing that goes into the kit changed since the commit
 `:main` was built from (the **`kit-changed`** job; otherwise merging

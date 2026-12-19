@@ -1,0 +1,73 @@
+{
+  description = "sbx-config: dev shell and checks";
+
+  # The branch the kit's nixpkgs follows too (claude-nix.dockerfile);
+  # Renovate bumps both.
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+  outputs =
+    { self, nixpkgs }:
+    let
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      # The tools the scripts and workflows use. sbx and docker come from
+      # the host. No shellHook: direnv would run it on the host.
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShellNoCC {
+          packages = with pkgs; [
+            actionlint
+            bats
+            jq
+            shellcheck
+            skopeo
+            yq-go
+          ];
+        };
+      });
+
+      # Everything that needs no docker. The kit build and its smoke test
+      # only run in CI (.github/workflows/build.yml).
+      checks = forAllSystems (pkgs: {
+        lint =
+          pkgs.runCommand "lint"
+            {
+              nativeBuildInputs = [
+                pkgs.actionlint
+                pkgs.shellcheck
+              ];
+            }
+            ''
+              cd ${self}
+              shellcheck -s bash bin/sbx-claude policy/apply.sh claude-nix/*.sh claude-nix/test/*.sh
+              actionlint .github/workflows/*.yml
+              touch $out
+            '';
+
+        sbx-claude =
+          pkgs.runCommand "sbx-claude-tests"
+            {
+              nativeBuildInputs = [
+                pkgs.bats
+                pkgs.git
+                pkgs.jq
+              ];
+            }
+            ''
+              cp -r ${self}/bin bin
+              chmod -R u+w bin
+              # The build sandbox has no /usr/bin/env, which the script and
+              # the test's fake sbx start with.
+              substituteInPlace bin/sbx-claude bin/test/*.bats \
+                --replace-quiet '#!/usr/bin/env bash' '#!${pkgs.runtimeShell}'
+              export HOME=$TMPDIR
+              bats bin/test
+              touch $out
+            '';
+      });
+    };
+}
