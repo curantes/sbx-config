@@ -117,8 +117,8 @@ run in CI.
 
 ### Checks
 
-A ruleset on `main` requires four checks before anything merges, which
-is what makes automerge safe:
+`main` changes only by pull request, and its ruleset requires five checks
+before anything merges, which is what makes automerge safe:
 
 - **`claude-nix-mixin`** ([build.yml](.github/workflows/build.yml)):
   builds the kit, lays it over the pinned Claude Code workload
@@ -127,6 +127,7 @@ is what makes automerge safe:
   [`claude-nix/test/smoke.sh`](claude-nix/test/smoke.sh). It fails, as
   sbx would, if the kit ships a file the workload already has. It tests
   the pinned workload only, which is the one `sbx-claude` uses.
+- **`shellcheck`** (same workflow): lints the shell scripts.
 - **`sbx-claude`** (same workflow): [`bin/test`](bin/test), with a fake
   `sbx`, including that both of the script's pins are digests.
 - **`Renovate Config`**
@@ -145,9 +146,10 @@ identity (sbx ignores cosign's own signatures). The first push
 creates the package as private: make it public once in its package
 settings on GitHub, or sbx can't pull it.
 
-Repository admins can bypass the ruleset and push to `main` directly.
-Renovate merges through GitHub auto-merge, which must stay enabled in
-the repository settings.
+Nobody can bypass the ruleset, admins included. It and the other
+repository settings, such as the auto-merge Renovate needs, are declared
+in [curantes/.github](https://github.com/curantes/.github): change them
+there, not in the web UI.
 
 ## License
 
