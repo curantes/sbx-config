@@ -75,11 +75,11 @@ jobs:
           retention-days: 1
 
   # A published kit gets a new digest, which Renovate then pins in
-  # bin/sbx-claude: publish only when :main isn't already the kit of the
-  # last commit on main that changed what goes into it, or merging that
-  # pin bump would publish again, and so on. Comparing with the registry
-  # (not the previous push) also catches a publish that failed, and one
-  # that didn't move :main because main had moved on meanwhile.
+  # bin/sbx-claude: publish only when what goes into the kit changed since
+  # the commit :main was built from, or merging that pin bump would
+  # publish again, and so on. Comparing with the registry (not the
+  # previous push) also catches a publish that failed, and one that
+  # didn't move :main because main had moved on meanwhile.
   kit-changed:
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -102,20 +102,29 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # --first-parent: the merge commit on main, which publish tags,
-      # not a commit from the merged branch.
+      # --first-parent: the merge commits on main, which publish tags,
+      # not commits from the merged branches. :main may be the kit of any
+      # commit since the last one that changed the kit, not just of that
+      # one: when the next merge lands before its publish finishes, that
+      # merge's run moves :main instead. Builds aren't reproducible, so
+      # the same contents still get a different digest per commit.
       - id: diff
         run: |
           last=$(git log -1 --first-parent --format=%H -- claude-nix .github/workflows/build.yml \
             ':!claude-nix/test' ':!claude-nix/README.md')
+          [[ $last =~ ^[0-9a-f]{40}$ ]] || { echo "no commit that changed the kit: $last" >&2; exit 1; }
           digest() { skopeo inspect --format '{{.Digest}}' "docker://$IMAGE:$1" 2>/dev/null || true; }
-          kit=$(digest "sha-$last") main=$(digest main)
-          if [[ -n $kit && $kit == "$main" ]]; then
-            echo changed=false >> "$GITHUB_OUTPUT"
-            echo ":main is already the kit of $last: nothing to publish" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo changed=true >> "$GITHUB_OUTPUT"
+          main=$(digest main)
+          if [[ -n $main ]]; then
+            for commit in $(git rev-list --reverse --first-parent "$last^..HEAD"); do
+              if [[ $(digest "sha-$commit") == "$main" ]]; then
+                echo changed=false >> "$GITHUB_OUTPUT"
+                echo ":main is the kit of $commit, unchanged since $last: nothing to publish" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
           fi
+          echo changed=true >> "$GITHUB_OUTPUT"
 
   # Publish the tested kit from main: ghcr.io/<owner>/claude-nix with tag
   # sha-<commit> and, unless main has moved on, :main; signed keyless

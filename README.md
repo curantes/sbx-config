@@ -118,11 +118,10 @@ is what makes automerge safe:
   ([renovate-config.yml](.github/workflows/renovate-config.yml)):
   `renovate-config-validator --strict`.
 
-On `main`, unless `:main` already is the kit of the last commit that
-changed what goes into it (the **`kit-changed`** job; otherwise merging
+On `main`, unless nothing that goes into the kit changed since the commit
+`:main` was built from (the **`kit-changed`** job; otherwise merging
 each kit pin bump would publish again), the **`publish`** job then
-pushes the kit that job tested,
-unchanged, to `ghcr.io/curantes/claude-nix` (`:sha-<commit>`, and `:main`
+pushes the kit that **`claude-nix-mixin`** tested, unchanged, to `ghcr.io/curantes/claude-nix` (`:sha-<commit>`, and `:main`
 if the commit is still the head of `main`), for `linux/amd64` only, and
 signs it with `sbx kit sign`, keyless, with the workflow's GitHub
 identity (sbx ignores cosign's own signatures). The first push
