@@ -30,7 +30,7 @@ set -euo pipefail
 # renovate: datasource=docker
 workload_pin=docker.io/sbx/claude:2.1.346@sha256:43defa8b9fd58a36ce00f90868fe5c95c0c3afab466c21a29fea76f8c046bd46
 # renovate: datasource=docker
-kit_pin=ghcr.io/curantes/claude-nix:main@sha256:057ca2a95cf0263e1f2499a67b7745e04d3fb94b15a654bb813d3d7479946428
+kit_pin=ghcr.io/curantes/claude-nix:main@sha256:f9ef43212e1ac81c3d2a573c1ae52e2bb4f2dc80b5bad320c10c965f2567e9e1
 workload=${SBX_CLAUDE_WORKLOAD:-$workload_pin}
 kit=${SBX_CLAUDE_KIT:-$kit_pin}
 direct=0 dry=0 dir=. extra=() headless=0 prompt=
