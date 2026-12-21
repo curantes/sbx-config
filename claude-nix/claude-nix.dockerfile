@@ -81,7 +81,7 @@ RUN nix registry list | grep -qxF "global flake:nixpkgs github:NixOS/nixpkgs/${N
 # whose justfile has that recipe. Renovate bumps the pin weekly to the
 # head of nix-config's main.
 # renovate: datasource=git-refs depName=nix-config packageName=https://github.com/curantes/nix-config branch=main
-ARG NIX_CONFIG_REV=954ed44be03917d93c3c69327bd884563cb869b7
+ARG NIX_CONFIG_REV=6e44f0b3de3d05cab933f5a5d80433acd5a06eb7
 RUN share=/home/agent/.local/share/claude-nix \
  && install -d "$share" /home/agent/.claude/skills \
  && nix build --out-link "$share/check-gate" \
