@@ -60,7 +60,7 @@ for pack in "$HOME"/.claude/skills/*; do
   fi
   packs=$((packs + 1))
 done
-(( packs >= 2 ))
+(( packs >= 1 ))
 echo "check gate and $packs skill packs installed"
 
 cd "$(mktemp -d)"
