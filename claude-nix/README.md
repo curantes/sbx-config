@@ -117,10 +117,10 @@ lose its `/login` and dev-shell cache.
   finish while changed files haven't passed the project's check (`just
   check`, else `nix flake check`); Markdown-only changes are exempt, and
   after three blocks on the same tree it only warns, so a headless run
-  can't loop forever. The packs (`/mattpocock-skills:…`,
-  `/superpowers:…`) are linked into `~/.claude/skills`, which sbx leaves
-  alone with `skills.defaultMode=off`. Both are guidance for Claude, not
-  a boundary: it has sudo in the sandbox.
+  can't loop forever. The packs (such as `/mattpocock-skills:…`) are
+  linked into `~/.claude/skills`, which sbx leaves alone with
+  `skills.defaultMode=off`. Both are guidance for Claude, not a
+  boundary: it has sudo in the sandbox.
 
 ## Security model
 
