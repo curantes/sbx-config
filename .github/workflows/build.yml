@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # shellcheck is preinstalled on GitHub's Ubuntu runners.
       - run: shellcheck -s bash bin/sbx-claude policy/apply.sh claude-nix/*.sh claude-nix/test/*.sh
 
@@ -21,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A fake sbx on PATH stands in for the real one (see the test file).
       - run: sudo apt-get install -y --no-install-recommends bats
       - run: bats bin/test
@@ -34,6 +38,8 @@ jobs:
       KIT_FRONTEND: docker.io/docker/sandbox-kit:3@sha256:fcd2684c83ae7b17dd4b757d8ff1ab207908453cd457e013c21cc574fd6e20cd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Build the kit once, with the frontend its descriptor names (which

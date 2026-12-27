@@ -111,7 +111,7 @@ diff, whenever `flake.nix` or `flake.lock` changes: on the host
 direnv's cache outside the repository, where an agent confined to the
 repository can't change it.
 
-`nix flake check` runs `shellcheck`, `actionlint` and
+`nix flake check` runs `shellcheck`, `actionlint`, `zizmor` (offline) and
 [`bin/test`](bin/test). The kit build and its smoke test need docker and
 run in CI.
 
