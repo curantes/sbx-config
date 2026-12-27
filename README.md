@@ -75,17 +75,20 @@ keeps the pins current:
 | Claude Code workload | `ARG WORKLOAD` in `claude-nix/test/Dockerfile` and `workload_pin` in `bin/sbx-claude`, bumped together | Docker tag + digest (custom regex managers) | Mondays | digest/patch |
 | claude-nix kit | `kit_pin` in `bin/sbx-claude` | digest of `:main` (custom regex manager) | after each publish | yes |
 | nixpkgs revision | `ARG NIXPKGS_REV` | head of `nixpkgs-unstable` (custom regex manager) | Mondays | yes |
-| Dev shell nixpkgs | `flake.lock` | head of `nixpkgs-unstable` (`nix` manager) | Mondays, with the kit's | yes |
+| Dev shell and check tools (nixpkgs) | `flake.lock` | lock file maintenance (`nix` manager) | Mondays, apart from the kit's | yes |
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
 | Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
 | Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | yes |
 | GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | digest/patch |
-| Renovate (config validator) | `RENOVATE_VERSION` in the validator workflow | npm (`customManagers:githubActionsVersions`) | 3 days after release | minor/patch |
 
-The config extends `config:best-practices`. Release-based updates wait
-3 days (`minimumReleaseAge`) so a bad release can be yanked first;
-digests and nixpkgs commits have no release dates, so they don't wait.
-Pending updates are listed in the Dependency Dashboard issue.
+The config extends the
+[preset](https://github.com/curantes/.github/blob/main/renovate-config.json)
+all my repositories share, itself based on `config:best-practices`;
+automerge is decided here. Release-based updates wait 3 days
+(`minimumReleaseAge`) so a bad release can be yanked first; digests and
+nixpkgs commits have no release dates, so they don't wait. Mondays are in
+Stockholm time. Pending updates are listed in the Dependency Dashboard
+issue.
 
 To track a new pin, put a `# renovate:` comment directly above its
 `ARG`, in one of the forms the Dockerfiles already use:
@@ -99,7 +102,8 @@ To track a new pin, put a `# renovate:` comment directly above its
     # renovate: datasource=git-refs depName=name packageName=https://github.com/owner/repo branch=main
     ARG FOO_REV=<40-char commit>
 
-Version ARGs must end in `_VERSION` to match the preset.
+Version ARGs must end in `_VERSION` to match
+`customManagers:dockerfileVersions`.
 
 ### Development
 
@@ -111,13 +115,14 @@ diff, whenever `flake.nix` or `flake.lock` changes: on the host
 direnv's cache outside the repository, where an agent confined to the
 repository can't change it.
 
-`nix flake check` runs `shellcheck`, `actionlint`, `zizmor` (offline) and
-[`bin/test`](bin/test). The kit build and its smoke test need docker and
-run in CI.
+`nix flake check` runs `shellcheck`, `actionlint`, `zizmor` (offline),
+`renovate-config-validator` and [`bin/test`](bin/test). The validator has
+no network there, so it doesn't notice a preset that doesn't exist. The
+kit build and its smoke test need docker and run in CI.
 
 ### Checks
 
-`main` changes only by pull request, and its ruleset requires five checks
+`main` changes only by pull request, and its ruleset requires four checks
 before anything merges, which is what makes automerge safe:
 
 - **`claude-nix-mixin`** ([build.yml](.github/workflows/build.yml)):
@@ -130,9 +135,6 @@ before anything merges, which is what makes automerge safe:
 - **`shellcheck`** (same workflow): lints the shell scripts.
 - **`sbx-claude`** (same workflow): [`bin/test`](bin/test), with a fake
   `sbx`, including that both of the script's pins are digests.
-- **`Renovate Config`**
-  ([renovate-config.yml](.github/workflows/renovate-config.yml)):
-  `renovate-config-validator --strict`.
 - **`flake-check`** ([flake.yml](.github/workflows/flake.yml)):
   `nix flake check`, and that the dev shell builds.
 

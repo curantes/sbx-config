@@ -13,20 +13,25 @@
         "aarch64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+
+      # What the lint check runs, in the dev shell too.
+      linters = pkgs: [
+        pkgs.actionlint
+        pkgs.renovate
+        pkgs.shellcheck
+        pkgs.zizmor
+      ];
     in
     {
       # The tools the scripts and workflows use. sbx and docker come from
       # the host. No shellHook: direnv would run it on the host.
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShellNoCC {
-          packages = with pkgs; [
-            actionlint
-            bats
-            jq
-            shellcheck
-            skopeo
-            yq-go
-            zizmor
+          packages = linters pkgs ++ [
+            pkgs.bats
+            pkgs.jq
+            pkgs.skopeo
+            pkgs.yq-go
           ];
         };
       });
@@ -37,11 +42,7 @@
         lint =
           pkgs.runCommand "lint"
             {
-              nativeBuildInputs = [
-                pkgs.actionlint
-                pkgs.shellcheck
-                pkgs.zizmor
-              ];
+              nativeBuildInputs = linters pkgs;
             }
             ''
               cd ${self}
@@ -50,6 +51,8 @@
               # Leaves out the audits that ask GitHub: no network. Strict, or
               # it skips a workflow it can't parse and still passes.
               zizmor --offline --no-progress --strict-collection .github/workflows
+              # Doesn't check that the presets in `extends` exist: no network.
+              HOME=$TMPDIR renovate-config-validator --strict --no-global .github/renovate.json5
               touch $out
             '';
 
