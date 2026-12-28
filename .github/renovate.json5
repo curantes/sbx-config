@@ -1,23 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:best-practices",
-    ":semanticCommits",
+    // What all my repositories share
+    "github>curantes/.github:renovate-config",
     // `# renovate:` comments above `ARG FOO_VERSION=...` in Dockerfiles
-    "customManagers:dockerfileVersions",
-    // `# renovate:` comments above version env vars in workflows
-    "customManagers:githubActionsVersions"
+    "customManagers:dockerfileVersions"
   ],
-  "labels": ["dependencies"],
-  "reviewers": ["curantes"],
-  "vulnerabilityAlerts": {
-    "labels": ["dependencies", "security"],
-    "schedule": ["at any time"]
-  },
-  "osvVulnerabilityAlerts": true,
-  // The nixpkgs pin in flake.lock (off by default in Renovate)
-  "nix": {
-    "enabled": true
+  // The only thing that moves flake.lock: its nixpkgs follows a branch, for
+  // which Renovate has no digest updates. Renovate can't group it with the
+  // kit's NIXPKGS_REV, which gets its own PR the same day.
+  "lockFileMaintenance": {
+    "automerge": true,
+    "platformAutomerge": true
   },
   "customManagers": [
     {
@@ -73,12 +67,13 @@
       "groupName": "Claude Code workload"
     },
     {
-      // nixpkgs-unstable moves several times a day (both its pins, the
-      // kit's and flake.lock's, are called nixpkgs), the images (mixin
-      // build stage, Claude Code workload) are rebuilt or released often,
-      // and nix-config's main (check gate, skill packs) moves with every
-      // merge: one PR each per week is plenty. The claude-nix kit isn't
-      // listed: its pin follows each publish from main.
+      // nixpkgs-unstable (the kit's NIXPKGS_REV) moves several times a day,
+      // the images (mixin build stage, Claude Code workload) are rebuilt or
+      // released often, and nix-config's main (check gate, skill packs)
+      // moves with every merge: once a week is plenty. All Monday, like the
+      // preset's lock file maintenance: a run opens only two PRs, and the
+      // next one can be 12 hours later. The claude-nix kit isn't listed:
+      // its pin follows each publish from main.
       "matchDepNames": [
         "nixpkgs",
         "nix-config",
@@ -86,36 +81,20 @@
         "docker.io/sbx/claude",
         "docker.io/docker/sandbox-kit"
       ],
-      "schedule": ["before 4am on monday"]
+      "schedule": ["* * * * 1"]
     },
     {
       "matchManagers": ["github-actions"],
       "groupName": "github-actions-dependencies",
-      "schedule": ["before 4am on monday"]
+      "schedule": ["* * * * 1"]
     },
     {
       // Low-risk updates merge on their own once the required checks
-      // (mixin build + smoke test, sbx-claude tests, Renovate config,
-      // flake check) pass
+      // (mixin build + smoke test, shellcheck, sbx-claude tests, flake
+      // check) pass
       "matchUpdateTypes": ["digest", "pin", "pinDigest", "patch"],
       "automerge": true,
       "platformAutomerge": true
-    },
-    {
-      // Renovate ships minor releases every few days. The pinned version
-      // only runs renovate-config-validator, which the update's own
-      // Renovate Config check exercises.
-      "matchPackageNames": ["renovate"],
-      "matchUpdateTypes": ["minor"],
-      "automerge": true,
-      "platformAutomerge": true
-    },
-    {
-      // Give upstream time to yank a bad release (e.g. Nix) before it is
-      // proposed. Not applied to image digests or nixpkgs commits: they
-      // lack release timestamps and would stay pending.
-      "matchDatasources": ["github-tags", "github-releases", "github-runners", "npm"],
-      "minimumReleaseAge": "3 days"
     }
   ]
 }
