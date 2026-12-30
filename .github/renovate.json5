@@ -95,6 +95,15 @@
       "matchUpdateTypes": ["digest", "pin", "pinDigest", "patch"],
       "automerge": true,
       "platformAutomerge": true
+    },
+    {
+      // A new digest for the same version of an action means its tag was
+      // moved, as in a hijacked repository, and has no release age to wait
+      // for. The publish job runs actions with write access: review these
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest"],
+      "automerge": false,
+      "platformAutomerge": false
     }
   ]
 }
