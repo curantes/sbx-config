@@ -97,11 +97,18 @@
       "platformAutomerge": true
     },
     {
-      // A new digest for the same version of an action means its tag was
-      // moved, as in a hijacked repository, and has no release age to wait
-      // for. The publish job runs actions with write access: review these
+      // The publish job runs actions with write access, so a human merges
+      // every update. A new digest for the same version can mean a hijacked
+      // tag, and no release age guards against that. After the rule above:
+      // later rules win.
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["digest"],
+      "automerge": false,
+      "platformAutomerge": false
+    },
+    {
+      // The kit frontend builds the mixin that gets published: a human
+      // merges it too
+      "matchDepNames": ["docker.io/docker/sandbox-kit"],
       "automerge": false,
       "platformAutomerge": false
     }
