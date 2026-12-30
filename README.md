@@ -78,8 +78,8 @@ keeps the pins current:
 | Dev shell and check tools (nixpkgs) | `flake.lock` | lock file maintenance (`nix` manager) | Mondays, apart from the kit's | yes |
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
 | Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
-| Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | yes |
-| GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | patch only: a new digest for the same version means a moved tag |
+| Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | no: it builds the published mixin |
+| GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | no: the publish job runs actions with write access |
 
 The config extends the
 [preset](https://github.com/curantes/.github/blob/main/renovate-config.json)
