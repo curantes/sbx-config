@@ -106,9 +106,13 @@
       "platformAutomerge": false
     },
     {
-      // The kit frontend builds the mixin that gets published: a human
-      // merges it too
-      "matchDepNames": ["docker.io/docker/sandbox-kit"],
+      // The images that build the published mixin (kit frontend, Dockerfile
+      // frontend, build stage): a human merges them too
+      "matchDepNames": [
+        "docker.io/docker/sandbox-kit",
+        "docker/dockerfile",
+        "docker.io/library/debian"
+      ],
       "automerge": false,
       "platformAutomerge": false
     }

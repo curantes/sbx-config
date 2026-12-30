@@ -71,13 +71,13 @@ keeps the pins current:
 
 | Pin | Where | Tracked as | PRs | Automerge |
 |---|---|---|---|---|
-| Mixin build stage | `FROM` in `claude-nix.dockerfile` | Docker digest | Mondays | yes |
+| Mixin build stage | `FROM` in `claude-nix.dockerfile` | Docker digest | Mondays | no: it builds the published mixin |
 | Claude Code workload | `ARG WORKLOAD` in `claude-nix/test/Dockerfile` and `workload_pin` in `bin/sbx-claude`, bumped together | Docker tag + digest (custom regex managers) | Mondays | digest/patch |
 | claude-nix kit | `kit_pin` in `bin/sbx-claude` | digest of `:main` (custom regex manager) | after each publish | yes |
 | nixpkgs revision | `ARG NIXPKGS_REV` | head of `nixpkgs-unstable` (custom regex manager) | Mondays | yes |
 | Dev shell and check tools (nixpkgs) | `flake.lock` | lock file maintenance (`nix` manager) | Mondays, apart from the kit's | yes |
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
-| Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
+| Dockerfile frontend | `# syntax=` line | Docker digest | any time | no: it builds the published mixin |
 | Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | no: it builds the published mixin |
 | GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | no: the publish job runs actions with write access |
 
