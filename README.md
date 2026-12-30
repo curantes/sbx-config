@@ -120,6 +120,11 @@ repository can't change it.
 no network there, so it doesn't notice a preset that doesn't exist. The
 kit build and its smoke test need docker and run in CI.
 
+[`bin/test/live.sh`](bin/test/live.sh) checks the real thing, which CI
+can't: it creates a throwaway sandbox with `sbx-claude`, checks its
+isolation, clone mode, network and kit, and removes it. Run it on the
+host after an sbx update, a kit pin bump or a change to the baseline.
+
 ### Checks
 
 `main` changes only by pull request, and its ruleset requires four checks

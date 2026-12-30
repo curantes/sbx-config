@@ -95,6 +95,10 @@ kit_ref() {
   printf '%s\n' "$1"
 }
 
+# Whether new sandboxes get a Claude login from a global sbx secret. If
+# sbx can't tell, no: the hints about logging in are then shown.
+has_login() { [[ -n $(sbx secret ls --global --service anthropic -q 2>/dev/null) ]]; }
+
 # The sandbox that already uses this workspace, whatever its name.
 name=$(sbx ls --json | jq -r --arg ws "$dir" \
   'map(select(.workspaces[0] == $ws)) | first | .name // empty')
@@ -118,14 +122,16 @@ if [[ -z $name ]]; then
     next="fetch its commits with: git fetch --no-tags sandbox-$name"
   fi
   echo "sbx-claude: creating sandbox $name ($mode mode)" >&2
-  if (( !headless )) && [[ $(sbx settings get browser.enabled) == false ]]; then
+  if (( !headless )) && ! has_login && [[ $(sbx settings get browser.enabled) == false ]]; then
     echo "sbx-claude: for /login, run 'sbx settings set browser.enabled true' first, and set it back to false afterwards" >&2
   fi
   if (( !direct )); then
     echo "sbx-claude: fetch its commits on the host with: git fetch --no-tags sandbox-$name" >&2
   fi
   if (( headless )); then
-    echo "sbx-claude: a new sandbox has no Claude login: this needs an 'anthropic' sbx secret, or attach once with sbx-claude and /login" >&2
+    if ! has_login; then
+      echo "sbx-claude: a new sandbox has no Claude login: this needs an 'anthropic' sbx secret, or attach once with sbx-claude and /login" >&2
+    fi
   else
     run sbx run "${args[@]}" "${extra[@]}" "$workload" "$dir"
   fi

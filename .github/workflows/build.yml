@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       # shellcheck is preinstalled on GitHub's Ubuntu runners.
-      - run: shellcheck -s bash bin/sbx-claude policy/apply.sh claude-nix/*.sh claude-nix/test/*.sh
+      - run: shellcheck -s bash bin/sbx-claude bin/test/*.sh policy/apply.sh claude-nix/*.sh claude-nix/test/*.sh
 
   sbx-claude:
     runs-on: ubuntu-latest

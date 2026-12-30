@@ -2,6 +2,7 @@
 # Tests for bin/sbx-claude, with a fake `sbx` on PATH that logs each
 # call and answers from environment variables:
 #   FAKE_LS           JSON for `sbx ls --json` (default: no sandboxes)
+#   FAKE_SECRETS      output of `sbx secret ls` (default: no secrets)
 #   FAKE_EXEC_STATUS  exit status of `sbx exec … claude -p` (default: 0)
 #   FAKE_GATE         exit status of the gate check (default: 0, it ran)
 # Run with: bats bin/test
@@ -16,6 +17,7 @@ setup() {
 		case $1 in
 		ls) echo "${FAKE_LS:-[]}" ;;
 		settings) echo false ;;
+		secret) [[ -z ${FAKE_SECRETS:-} ]] || echo "$FAKE_SECRETS" ;;
 		exec)
 			case " $* " in
 			*" claude -p "*)
@@ -57,6 +59,25 @@ claude_call() {
 	[[ -z $(calls run) ]]
 	[[ $output == *"git fetch --no-tags sandbox-claude-my-repo"* ]]
 	[[ $output == *"has no Claude login"* ]]
+}
+
+@test "a global anthropic secret leaves out the hints about logging in" {
+	FAKE_SECRETS=anthropic run "$script" -p hi
+	[[ $status -eq 0 ]]
+	[[ $(calls secret) == "secret ls --global --service anthropic -q" ]]
+	[[ -n $(calls create) ]]
+	[[ $output != *login* ]]
+
+	FAKE_SECRETS=anthropic run "$script"
+	[[ $status -eq 0 ]]
+	[[ -n $(calls run) ]]
+	[[ $output != *login* ]]
+}
+
+@test "without that secret a new sandbox gets the hint about /login" {
+	run "$script"
+	[[ $status -eq 0 ]]
+	[[ $output == *"for /login, run 'sbx settings set browser.enabled true'"* ]]
 }
 
 @test "-p reuses the sandbox that has this workspace, whatever its name" {
