@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The sbx that signs and verifies the kit. Bump both together.
+  SBX_VERSION: v0.56.0
+  SBX_SHA256: 4fae2e0517af832b9a202ca1d26fa59292ee58be312559cc9b2225e29b455ed8
+
 jobs:
   shellcheck:
     runs-on: ubuntu-latest
@@ -28,6 +33,28 @@ jobs:
       # A fake sbx on PATH stands in for the real one (see the test file).
       - run: sudo apt-get install -y --no-install-recommends bats
       - run: bats bin/test
+
+      # Renovate merges kit_pin bumps on its own, and claude-nix-mixin
+      # tests the kit built from this commit, not the pinned one: accept
+      # only a pin that the publish job below signed from main, so write
+      # access to the package isn't enough to get a kit into sbx-claude.
+      # The package is public: no login.
+      - name: Install sbx
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sbx.tar.gz" \
+            "https://github.com/docker/sbx-releases/releases/download/$SBX_VERSION/DockerSandboxes-linux-amd64.tar.gz"
+          echo "$SBX_SHA256  $RUNNER_TEMP/sbx.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/sbx.tar.gz" -C "$RUNNER_TEMP"
+          PREFIX="$RUNNER_TEMP/sbx" "$RUNNER_TEMP/docker-sbx/install.sh"
+          "$RUNNER_TEMP/sbx/bin/sbx" version
+          echo "$RUNNER_TEMP/sbx/bin" >> "$GITHUB_PATH"
+      - name: Verify the pinned kit's signature
+        run: |
+          kit=$(sed -n 's/^kit_pin=//p' bin/sbx-claude)
+          [[ $kit =~ ^ghcr\.io/curantes/claude-nix:main@sha256:[0-9a-f]{64}$ ]]
+          sbx kit verify --no-input "$kit" \
+            --certificate-identity "https://github.com/curantes/sbx-config/.github/workflows/build.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
   claude-nix-mixin:
     runs-on: ubuntu-latest
@@ -172,11 +199,8 @@ jobs:
       # cosign's. The release tarball is checked against its pinned digest
       # (GitHub lists each asset's), and installed without root into the
       # runner's temp dir; no daemon is started (lars20070/sbxagent's
-      # release workflow signs the same way). Bump both together.
+      # release workflow signs the same way).
       - name: Install sbx
-        env:
-          SBX_VERSION: v0.56.0
-          SBX_SHA256: 4fae2e0517af832b9a202ca1d26fa59292ee58be312559cc9b2225e29b455ed8
         run: |
           curl -fsSL -o "$RUNNER_TEMP/sbx.tar.gz" \
             "https://github.com/docker/sbx-releases/releases/download/$SBX_VERSION/DockerSandboxes-linux-amd64.tar.gz"

@@ -79,7 +79,7 @@ keeps the pins current:
 | Nix release | `ARG NIX_VERSION` | `NixOS/nix` tags (`customManagers:dockerfileVersions`) | 3 days after release | patch only |
 | Dockerfile frontend | `# syntax=` line | Docker digest | any time | yes |
 | Kit frontend | `KIT_FRONTEND` in build.yml | Docker digest (custom regex manager) | Mondays | yes |
-| GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | digest/patch |
+| GitHub Actions | workflows | commit SHA + version comment | Mondays, grouped | patch only: a new digest for the same version means a moved tag |
 
 The config extends the
 [preset](https://github.com/curantes/.github/blob/main/renovate-config.json)
@@ -134,7 +134,9 @@ before anything merges, which is what makes automerge safe:
   the pinned workload only, which is the one `sbx-claude` uses.
 - **`shellcheck`** (same workflow): lints the shell scripts.
 - **`sbx-claude`** (same workflow): [`bin/test`](bin/test), with a fake
-  `sbx`, including that both of the script's pins are digests.
+  `sbx`, including that both of the script's pins are digests; and that
+  the pinned claude-nix kit is signed by build.yml on `main`. An older
+  kit signed there passes too: this doesn't catch a rollback.
 - **`flake-check`** ([flake.yml](.github/workflows/flake.yml)):
   `nix flake check`, and that the dev shell builds.
 

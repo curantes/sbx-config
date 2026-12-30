@@ -55,7 +55,7 @@ claude_call() {
 	[[ $(calls create) == "create --name claude-my-repo --kit $kit --clone $workload $repo" ]]
 	[[ $(claude_call) == "exec -i -w $repo claude-my-repo claude -p --permission-mode bypassPermissions -- fix the tests" ]]
 	[[ -z $(calls run) ]]
-	[[ $output == *"git fetch sandbox-claude-my-repo"* ]]
+	[[ $output == *"git fetch --no-tags sandbox-claude-my-repo"* ]]
 	[[ $output == *"has no Claude login"* ]]
 }
 
@@ -65,6 +65,15 @@ claude_call() {
 	[[ -z $(calls create) ]]
 	[[ $(claude_call) == "exec -i -w $repo other claude -p --permission-mode bypassPermissions -- hi" ]]
 	[[ $output != *"has no Claude login"* ]]
+	[[ $output == *"git fetch --no-tags sandbox-other; or, if it was created with --direct, check .git/config"* ]]
+}
+
+@test "-p --direct says to check .git/config, not to fetch" {
+	run "$script" --direct -p hi
+	[[ $status -eq 0 ]]
+	[[ $(calls create) == "create --name claude-my-repo --kit $kit $workload $repo" ]]
+	[[ $output == *"check .git/config and .git/hooks before running Git"* ]]
+	[[ $output != *"git fetch"* ]]
 }
 
 @test "-p passes a prompt that starts with a dash as the prompt" {
@@ -192,6 +201,13 @@ claude_call() {
 	SBX_CLAUDE_KIT=ghcr.io/example/kit:1.0.0 SBX_CLAUDE_WORKLOAD=claude run "$script" -p hi
 	[[ $status -eq 0 ]]
 	[[ $(calls create) == "create --name claude-my-repo --kit ghcr.io/example/kit:1.0.0 --clone claude $repo" ]]
+}
+
+@test "directories in the repository named like the pins don't replace them" {
+	mkdir -p "$kit" "$workload"
+	run "$script"
+	[[ $status -eq 0 ]]
+	[[ $(calls run) == "run --name claude-my-repo --kit $kit --clone $workload $repo" ]]
 }
 
 @test "without -p an existing sandbox is resumed" {

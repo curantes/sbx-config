@@ -19,7 +19,7 @@ What still crosses the microVM boundary, and how this setup limits it:
 
 | Path | Risk | Control | Friction |
 |---|---|---|---|
-| Host workspace, mounted read-write by default | Files that later **run on your host**: `.git/hooks/*` (invisible in `git diff`), `.claude/settings.json` hooks, `.envrc`, `Makefile`, `.vscode/tasks.json`, `package.json` scripts | [Clone mode](#work-in-clone-mode) | Low: review and merge through `git fetch` |
+| Host workspace, mounted read-write by default | Files that later **run on your host**: `.git/hooks/*` and `.git/config` (invisible in `git diff`), `.claude/settings.json` hooks, `.envrc`, `Makefile`, `.vscode/tasks.json`, `package.json` scripts | [Clone mode](#work-in-clone-mode) | Low: review and merge through `git fetch` |
 | Credentials the proxy injects | A broad GitHub token lets the agent push to all your repos, including workflow files | [No GitHub token in the sandbox](#secrets), or a narrow one per sandbox | None to low |
 | Network egress | Exfiltration and downloads; `balanced` allows ~200 hosts incl. `**.amazonaws.com`, `**.googleapis.com` | [`deny-all` + allowlists](#network-policy) | Medium: add hosts as `sbx policy log` shows them |
 | Host browser | Opens any URL in your logged-in browser | `browser.enabled=false` | One toggle per `/login` |
@@ -104,11 +104,18 @@ before any of it reaches your checkout:
 
     sbx run --clone --name myproj claude .
     # ask the agent to work on a branch and commit, then on the host:
-    git fetch sandbox-myproj
-    git diff main...sandbox-myproj/<branch>
-    git merge sandbox-myproj/<branch>     # or check it out, push, open a PR
+    git fetch --no-tags sandbox-myproj
+    git diff refs/heads/main...refs/remotes/sandbox-myproj/<branch>
+    git merge refs/remotes/sandbox-myproj/<branch>   # or check it out, push, open a PR
 
-Fetching transfers commits only, never hooks or other `.git` contents.
+Fetching never transfers hooks or other `.git` contents, but without
+`--no-tags` it also brings in the agent's tags, and Git prefers a tag to
+a branch of the same name: with a tag `main` on one of the agent's
+commits, `git diff main...` hides everything up to that commit, and the
+merge still brings it in. The full `refs/` names always mean the
+branches. If Git warns that a `refname ... is ambiguous`, look for such
+a tag with `git tag`.
+
 Still review the diff: merged code runs on your host when you build or
 test it. The remote only works while the sandbox runs, and `sbx rm`
 drops unfetched work.
@@ -116,7 +123,17 @@ drops unfetched work.
 Clone mode needs a Git repository (the main checkout, not a linked
 worktree). Use direct mode, without `--clone`, only when you need edits
 live in your working tree. Afterwards check what the agent could have
-planted: `git status`, `ls .git/hooks`, and changes under `.claude/`.
+planted, **before running any Git command there**, or opening it in an
+editor or a shell whose prompt runs Git: even `git status` runs commands
+set in `.git/config` (`core.fsmonitor`, filters), or in a submodule's.
+From outside the directory, print every Git config, active hook and
+`.git` pointer file (`cat -v` shows hidden control characters):
+
+    find ~/src/project \( -path '*/.git/*' \( -name 'config*' -o -path '*/hooks/*' \) \
+      -o -name .git \) ! -type d ! -name '*.sample' -exec tail -v -n +1 {} + | cat -v
+
+Then look at `git status`, and at changes under `.claude/` before you
+start Claude Code there.
 
 ## Network policy
 

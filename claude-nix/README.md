@@ -63,7 +63,7 @@ your checkout (see [Work in clone mode](../policy/README.md#work-in-clone-mode))
 
     cd ~/src/project
     sbx-claude                               # create or resume this repo's sandbox
-    git fetch sandbox-claude-project         # on the host, when Claude has committed
+    git fetch --no-tags sandbox-claude-project   # on the host, when Claude has committed
 
 [`sbx-claude`](../bin/sbx-claude) (see the
 [repository README](../README.md#usage)) runs, for a new sandbox:
@@ -87,7 +87,9 @@ says so and exits 1, so unchecked work can't pass as checked; a sandbox
 with no gate at all gets a warning.
 
 Use `sbx-claude --direct` only when you need Claude's edits live in
-your working tree; then check `.git/hooks` and `.claude/` afterwards.
+your working tree. Afterwards, check `.git/config` and `.git/hooks`
+before running Git there, and `.claude/` before starting Claude Code
+(see [Work in clone mode](../policy/README.md#work-in-clone-mode)).
 
 A sandbox keeps the kits it was created from. To pick up newer ones
 (after pulling a pin bump), `sbx rm <name>` and create it again; you
