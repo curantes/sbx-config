@@ -51,6 +51,12 @@ claude_call() {
 	grep '^exec .* claude -p ' "$SBX_LOG" | sed -E 's/ --session-id [0-9a-f-]{36}//' || true
 }
 
+@test "the workload pin is the one CI tests the mixin on" {
+	tested=$(sed -n 's/^ARG WORKLOAD=//p' "$BATS_TEST_DIRNAME/../../claude-nix/test/Dockerfile")
+	echo "bin/sbx-claude: $workload, claude-nix/test/Dockerfile: $tested"
+	[[ $workload == "$tested" ]]
+}
+
 @test "-p creates a clone-mode sandbox, then runs claude -p in it" {
 	run "$script" -p 'fix the tests'
 	[[ $status -eq 0 ]]
