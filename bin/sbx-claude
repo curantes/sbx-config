@@ -8,7 +8,8 @@
 # otherwise one is created in clone mode, named claude-<repo>, from
 # Docker's Claude Code kit plus the claude-nix mixin, both pinned by
 # digest below. $SBX_CLAUDE_WORKLOAD and $SBX_CLAUDE_KIT pick others
-# (a kit reference, or a directory if local kits are allowed).
+# (a kit reference, or a directory if local kits are allowed: an absolute
+# path, or one starting with ./ or ../).
 # --direct mounts the workspace read-write instead of cloning it (see
 # policy/README.md).
 #
@@ -82,6 +83,18 @@ run() {
   exec "$@"
 }
 
+# kit_ref REF: a kit directory as an absolute path (sbx reads one relative
+# to its own working directory), anything else unchanged. Like sbx, takes
+# only explicit paths for directories: a repository could contain one
+# named like a pinned reference.
+kit_ref() {
+  case $1 in
+    . | .. | /* | ./* | ../*)
+      if [[ -d $1 ]]; then (cd "$1" && pwd -P); return; fi ;;
+  esac
+  printf '%s\n' "$1"
+}
+
 # The sandbox that already uses this workspace, whatever its name.
 name=$(sbx ls --json | jq -r --arg ws "$dir" \
   'map(select(.workspaces[0] == $ws)) | first | .name // empty')
@@ -90,20 +103,26 @@ if [[ -n $name ]] && (( !headless )); then
   run sbx run --name "$name"
 fi
 
+# What to do with Claude's work after a headless run. In direct mode the
+# agent could write .git/config, which can make any Git command run code.
+direct_hint="check .git/config and .git/hooks before running Git here (see policy/README.md)"
 if [[ -z $name ]]; then
   name=claude-$(basename "$dir" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.\n-' '-')
-  # sbx reads a kit directory relative to its own working directory.
-  [[ -d $kit ]] && kit=$(cd "$kit" && pwd -P)
-  [[ -d $workload ]] && workload=$(cd "$workload" && pwd -P)
+  kit=$(kit_ref "$kit")
+  workload=$(kit_ref "$workload")
   args=(--name "$name" --kit "$kit")
   mode=direct
-  if (( !direct )); then args+=(--clone); mode=clone; fi
+  next=$direct_hint
+  if (( !direct )); then
+    args+=(--clone) mode=clone
+    next="fetch its commits with: git fetch --no-tags sandbox-$name"
+  fi
   echo "sbx-claude: creating sandbox $name ($mode mode)" >&2
   if (( !headless )) && [[ $(sbx settings get browser.enabled) == false ]]; then
     echo "sbx-claude: for /login, run 'sbx settings set browser.enabled true' first, and set it back to false afterwards" >&2
   fi
   if (( !direct )); then
-    echo "sbx-claude: fetch its commits on the host with: git fetch sandbox-$name" >&2
+    echo "sbx-claude: fetch its commits on the host with: git fetch --no-tags sandbox-$name" >&2
   fi
   if (( headless )); then
     echo "sbx-claude: a new sandbox has no Claude login: this needs an 'anthropic' sbx secret, or attach once with sbx-claude and /login" >&2
@@ -113,6 +132,8 @@ if [[ -z $name ]]; then
   step sbx create "${args[@]}" "${extra[@]}" "$workload" "$dir"
 else
   echo "sbx-claude: using sandbox $name" >&2
+  # It may have been created in either mode.
+  next="fetch its commits with: git fetch --no-tags sandbox-$name; or, if it was created with --direct, $direct_hint"
   if (( direct || ${#extra[@]} )); then
     echo "sbx-claude: --direct and arguments after -- only apply when creating a sandbox; ignored" >&2
   fi
@@ -128,7 +149,7 @@ status=0
 session=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')
 step sbx exec -i -w "$dir" "$name" \
   claude -p --session-id "$session" --permission-mode bypassPermissions -- "$prompt" </dev/null || status=$?
-echo "sbx-claude: Claude exited with status $status; fetch its commits with: git fetch sandbox-$name" >&2
+echo "sbx-claude: Claude exited with status $status; $next" >&2
 
 # The check gate keeps a state folder named after each session it
 # watches: a sandbox that has the gate (the claude-nix mixin, or the
