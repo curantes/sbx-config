@@ -46,7 +46,7 @@
             }
             ''
               cd ${self}
-              shellcheck -s bash bin/sbx-claude policy/apply.sh claude-nix/*.sh claude-nix/test/*.sh
+              shellcheck -s bash bin/sbx-claude bin/test/*.sh policy/apply.sh claude-nix/*.sh claude-nix/test/*.sh
               actionlint .github/workflows/*.yml
               # Leaves out the audits that ask GitHub: no network. Strict, or
               # it skips a workflow it can't parse and still passes.
