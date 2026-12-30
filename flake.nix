@@ -68,6 +68,8 @@
             ''
               cp -r ${self}/bin bin
               chmod -R u+w bin
+              # Its workload pin must match the script's.
+              install -D ${self}/claude-nix/test/Dockerfile claude-nix/test/Dockerfile
               # The build sandbox has no /usr/bin/env, which the script and
               # the test's fake sbx start with.
               substituteInPlace bin/sbx-claude bin/test/*.bats \

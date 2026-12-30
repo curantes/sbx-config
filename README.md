@@ -139,9 +139,10 @@ before anything merges, which is what makes automerge safe:
   the pinned workload only, which is the one `sbx-claude` uses.
 - **`shellcheck`** (same workflow): lints the shell scripts.
 - **`sbx-claude`** (same workflow): [`bin/test`](bin/test), with a fake
-  `sbx`, including that both of the script's pins are digests; and that
-  the pinned claude-nix kit is signed by build.yml on `main`. An older
-  kit signed there passes too: this doesn't catch a rollback.
+  `sbx`, including that both of the script's pins are digests and that
+  its workload pin is the one the mixin is tested on; and that the
+  pinned claude-nix kit is signed by build.yml on `main`. An older kit
+  signed there passes too: this doesn't catch a rollback.
 - **`flake-check`** ([flake.yml](.github/workflows/flake.yml)):
   `nix flake check`, and that the dev shell builds.
 

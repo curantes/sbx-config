@@ -6,6 +6,9 @@
     // `# renovate:` comments above `ARG FOO_VERSION=...` in Dockerfiles
     "customManagers:dockerfileVersions"
   ],
+  // Part of the shared preset's config:best-practices. It skips test
+  // directories, and with them the pins in claude-nix/test/Dockerfile.
+  "ignorePresets": [":ignoreModulesAndTests"],
   // The only thing that moves flake.lock: its nixpkgs follows a branch, for
   // which Renovate has no digest updates. Renovate can't group it with the
   // kit's NIXPKGS_REV, which gets its own PR the same day.
@@ -55,9 +58,11 @@
   "packageRules": [
     {
       // Images in ARGs are tracked by the custom manager above; don't let
-      // the built-in Dockerfile manager open duplicate PRs for them
+      // the built-in Dockerfile manager open duplicate PRs for them.
+      // `mixin` is a build context in claude-nix/test/Dockerfile, not an
+      // image.
       "matchManagers": ["dockerfile"],
-      "matchDepNames": ["docker.io/sbx/claude"],
+      "matchDepNames": ["docker.io/sbx/claude", "mixin"],
       "enabled": false
     },
     {
